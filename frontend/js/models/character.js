@@ -219,6 +219,8 @@ class Character {
       fuelMax:          parseInt(raw.fuelMax)           || 0,
       fuelCurrent:      raw.fuelCurrent  != null ? parseInt(raw.fuelCurrent)      : (parseInt(raw.fuelMax) || 0),
       weapons:          Character._withSyncFields(raw.weapons),
+      cargoCapacity:    parseFloat(raw.cargoCapacity)  || 0,
+      cargo:            Character._withSyncFields(raw.cargo),
       critHits:         (raw.critHits && typeof raw.critHits === 'object') ? raw.critHits : {},
       critNotes:        (raw.critNotes && typeof raw.critNotes === 'object') ? raw.critNotes : {},
       crewRoles:        (raw.crewRoles && typeof raw.crewRoles === 'object') ? raw.crewRoles : {},
