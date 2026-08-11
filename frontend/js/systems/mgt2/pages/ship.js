@@ -4,6 +4,8 @@
 const ShipPage = {
   _activeTab: 'info',
   _editingTxId: null,
+  _cargoModalMode: null,
+  _sellingCargoId: null,
 
   _CRIT_SYSTEMS: [
     { key: 'armour',      label: 'Panzerung'  },
@@ -82,6 +84,7 @@ const ShipPage = {
     const tabs = [
       { id: 'info',     label: 'Übersicht'    },
       { id: 'status',   label: 'Status'       },
+      { id: 'cargo',    label: 'Fracht'       },
       { id: 'crits',    label: 'Krit. Treffer' },
       { id: 'weapons',  label: 'Bewaffnung'   },
       { id: 'crew',     label: 'Crew & Rollen' },
@@ -96,6 +99,7 @@ const ShipPage = {
 
     if      (this._activeTab === 'info')     html += this._renderInfo(ship, character, ships);
     else if (this._activeTab === 'status')   html += this._renderStatus(ship);
+    else if (this._activeTab === 'cargo')    html += this._renderCargo(ship);
     else if (this._activeTab === 'crits')    html += this._renderCrits(ship);
     else if (this._activeTab === 'weapons')  html += this._renderWeapons(ship);
     else if (this._activeTab === 'crew')     html += this._renderCrew(ship, character);
@@ -361,6 +365,114 @@ const ShipPage = {
             : track('fuel', fCur, fMax, 'ship-track-blue')}
         </div>
 
+      </div>
+    </div>`;
+  },
+
+  // ── Fracht ────────────────────────────────────────────────────────────────
+
+  _renderCargo(ship) {
+    const items    = (ship.cargo || []).filter(c => !c._deleted);
+    const capacity = parseFloat(ship.cargoCapacity) || 0;
+
+    const totalWeight   = items.reduce((s, c) => s + (parseFloat(c.weight) || 0), 0);
+    const totalValue    = items.reduce((s, c) => s + (parseFloat(c.currentValue) || 0), 0);
+    const totalPurchase = items.reduce((s, c) => s + (parseFloat(c.purchasePrice) || 0), 0);
+    const profit         = totalValue - totalPurchase;
+
+    const pct        = capacity > 0 ? Math.round((totalWeight / capacity) * 100) : 0;
+    const overloaded  = capacity > 0 && totalWeight > capacity;
+    const barCls      = overloaded ? 'ship-track-red' : pct >= 90 ? 'ship-track-yellow' : 'ship-track-green';
+
+    const capacityRow = App.editMode
+      ? `<div class="ship-status-edit-row cargo-capacity-row">
+           <span class="ship-status-sub">Kapazität (T)</span>
+           <input class="ship-input ship-status-inp" id="cg-capacity" type="number" min="0" step="0.1" value="${capacity || 0}">
+         </div>`
+      : '';
+
+    let rows = items.map((c, i) => {
+      const rowProfit    = (parseFloat(c.currentValue) || 0) - (parseFloat(c.purchasePrice) || 0);
+      const rowProfitCls = rowProfit > 0 ? 'fin-pos' : rowProfit < 0 ? 'fin-neg' : '';
+      const flags = `<td class="cg-flag-cell"><input type="checkbox" class="cg-hot"    data-idx="${i}" ${c.hot    ? 'checked' : ''} title="Heiße Ware"></td>
+        <td class="cg-flag-cell"><input type="checkbox" class="cg-hidden" data-idx="${i}" ${c.hidden ? 'checked' : ''} title="Versteckt"></td>`;
+      const actions = `<td class="cg-actions">
+          <button class="btn-info cg-sell" data-idx="${i}">Verkaufen</button>
+          <button class="btn-danger cg-del" data-idx="${i}">✕</button>
+        </td>`;
+
+      if (App.editMode) {
+        return `<tr>
+          <td><input class="cg-name"     value="${this._esc(c.name)}" placeholder="Bezeichnung"></td>
+          <td><input class="cg-weight"   type="number" min="0" step="0.1" value="${c.weight || 0}"></td>
+          <td><input class="cg-purchase" type="number" min="0" value="${c.purchasePrice || 0}"></td>
+          <td><input class="cg-value"    type="number" min="0" value="${c.currentValue || 0}"></td>
+          <td class="cg-profit num ${rowProfitCls}">${rowProfit !== 0 ? this._finFmtSigned(rowProfit) : '±0'}</td>
+          ${flags}
+          ${actions}
+        </tr>`;
+      }
+      return `<tr>
+        <td class="cg-name-view">${this._esc(c.name || '–')}${c.hot ? ' <span class="cg-tag cg-tag-hot" title="Heiße Ware">🔥</span>' : ''}${c.hidden ? ' <span class="cg-tag cg-tag-hidden" title="Versteckt">🕶️</span>' : ''}</td>
+        <td class="num">${c.weight || 0} T</td>
+        <td class="num">${this._finFmt(c.purchasePrice || 0)}</td>
+        <td class="num">${this._finFmt(c.currentValue || 0)}</td>
+        <td class="cg-profit num ${rowProfitCls}">${rowProfit !== 0 ? this._finFmtSigned(rowProfit) : '±0'}</td>
+        ${flags}
+        ${actions}
+      </tr>`;
+    }).join('');
+
+    if (!rows) rows = `<tr><td colspan="8" class="ship-empty-cell">Keine Fracht geladen.</td></tr>`;
+
+    return `<div class="ship-section">
+      ${capacityRow}
+      <div class="cargo-summary-block">
+        <div class="ship-track-wrap">
+          <div class="ship-track-bar"><div class="ship-track-fill ${barCls}" style="width:${Math.min(100, pct)}%"></div></div>
+          <div class="ship-track-nums">
+            <span class="ship-track-cur">${totalWeight}</span><span class="ship-track-sep">/</span><span class="ship-track-max">${capacity}</span>
+            <span class="cargo-unit">T</span>
+          </div>
+        </div>
+        ${overloaded ? `<div class="cargo-overload-warn">Überladen um ${(totalWeight - capacity).toFixed(1)} T</div>` : ''}
+        <div class="cargo-value-line">
+          <span>Wert: <strong>${this._finFmt(totalValue)}</strong></span>
+          <span>Einkauf: <strong>${this._finFmt(totalPurchase)}</strong></span>
+          <span>Gewinn/Verlust: <strong class="${profit >= 0 ? 'fin-pos' : 'fin-neg'}">${this._finFmtSigned(profit)}</strong></span>
+        </div>
+      </div>
+
+      <div class="ship-add-row cargo-add-row">
+        <button id="shipCargoBuyBtn"   class="btn-success">+ Gekauft</button>
+        <button id="shipCargoFoundBtn" class="btn-secondary">+ Gefunden</button>
+      </div>
+
+      <div class="ship-weapon-scroll">
+        <table class="ship-weapon-table">
+          <thead><tr><th>Bezeichnung</th><th>T</th><th>Einkauf</th><th>Wert</th><th>Δ</th><th>Heiß</th><th>Versteckt</th><th></th></tr></thead>
+          <tbody id="shipCargoBody">${rows}</tbody>
+        </table>
+      </div>
+
+      ${this._modalShipCargo()}
+    </div>`;
+  },
+
+  _modalShipCargo() {
+    return `<div class="fin-modal-overlay" id="shipCargoModal">
+      <div class="fin-modal">
+        <h3 id="shipCargoModalTitle">Fracht gekauft</h3>
+        <div id="scmWeightWrap">
+          <input id="scm-weight" type="number" min="0" step="0.1" placeholder="Gewicht (T)" class="fin-modal-field">
+        </div>
+        <input id="scm-amount" type="number" min="0" placeholder="Betrag (Cr)" class="fin-modal-field">
+        <input id="scm-desc"   type="text"   placeholder="Beschreibung" class="fin-modal-field">
+        <input id="scm-date"   type="text"   placeholder="Ingame-Datum (z.B. 1105-234)" class="fin-modal-field">
+        <div class="fin-modal-actions">
+          <button id="shipCargoSaveBtn"   class="fin-btn-save">Speichern</button>
+          <button id="shipCargoCancelBtn" class="fin-btn-cancel">Abbrechen</button>
+        </div>
       </div>
     </div>`;
   },
@@ -948,6 +1060,41 @@ const ShipPage = {
           .map(w => ({ ...w, _deleted: true, deletedAt: now, updatedAt: now }));
         ship.weapons = [...updated, ...tombstoned];
       }
+    } else if (this._activeTab === 'cargo' && App.editMode) {
+      ship.cargoCapacity = parseFloat(document.getElementById('cg-capacity')?.value) || 0;
+      const body = document.getElementById('shipCargoBody');
+      if (body) {
+        // existing = exakt die Liste, aus der die Tabellenzeilen gerendert wurden
+        // (Tombstones ausgeblendet, siehe _renderCargo) — nötig, damit der
+        // Zeilenindex i korrekt auf existing[i] passt.
+        const existing = (ship.cargo || []).filter(c => !c._deleted);
+        const now = new Date().toISOString();
+        const updated = Array.from(body.querySelectorAll('tr')).flatMap((tr, i) => {
+          const name = tr.querySelector('.cg-name')?.value?.trim();
+          if (!name) return [];
+          const item = {
+            id:            existing[i]?.id || ('cg-' + Date.now() + i),
+            name,
+            weight:        parseFloat(tr.querySelector('.cg-weight')?.value)   || 0,
+            purchasePrice: parseFloat(tr.querySelector('.cg-purchase')?.value) || 0,
+            currentValue:  parseFloat(tr.querySelector('.cg-value')?.value)    || 0,
+            hot:           tr.querySelector('.cg-hot')?.checked    || false,
+            hidden:        tr.querySelector('.cg-hidden')?.checked || false,
+            source:        existing[i]?.source || 'found',
+            _deleted: false,
+            deletedAt: null,
+          };
+          return [this._stampUpdatedAt(item, existing[i])];
+        });
+        // Zeilen, die aus der Tabelle entfernt wurden (leerer Name), als
+        // Tombstone erhalten statt komplett zu löschen, damit die Löschung
+        // über den Sync-Merge propagiert (siehe Waffen-Muster).
+        const survivingIds = new Set(updated.map(u => u.id));
+        const tombstoned = existing
+          .filter(c => !survivingIds.has(c.id))
+          .map(c => ({ ...c, _deleted: true, deletedAt: now, updatedAt: now }));
+        ship.cargo = [...updated, ...tombstoned];
+      }
     } else if (this._activeTab === 'crew' && App.editMode) {
       ship.crewPositions = Array.from(document.querySelectorAll('.ship-pos-row')).flatMap(row => {
         const pos = row.querySelector('.sp-pos-name')?.value?.trim();
@@ -1238,6 +1385,137 @@ const ShipPage = {
         this._saveAndSync(char);
         App.renderCurrentPage();
       });
+    });
+
+    // ── Fracht ─────────────────────────────────────────────────────────────
+
+    const showCargoModal = () => document.getElementById('shipCargoModal')?.classList.add('open');
+    const hideCargoModal = () => document.getElementById('shipCargoModal')?.classList.remove('open');
+    const closeCargoModal = () => { this._cargoModalMode = null; this._sellingCargoId = null; hideCargoModal(); };
+
+    // Fracht: heiße Ware / versteckt (sofort speichern, kein Re-Render)
+    document.querySelectorAll('.cg-hot, .cg-hidden').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const ship = this._ship(char);
+        const item = (ship?.cargo || []).filter(c => !c._deleted)[parseInt(cb.dataset.idx)];
+        if (!item) return;
+        item[cb.classList.contains('cg-hot') ? 'hot' : 'hidden'] = cb.checked;
+        item.updatedAt = new Date().toISOString();
+        this._saveAndSync(char);
+      });
+    });
+
+    // Fracht: gefunden — fügt sofort eine neue (leere) Zeile hinzu, ohne
+    // Transaktion. Vorherige, noch ungespeicherte Tabelleneingaben (falls
+    // im Bearbeitungsmodus) werden zuerst geflusht, damit sie beim
+    // anschliessenden Re-Render nicht verloren gehen.
+    document.getElementById('shipCargoFoundBtn')?.addEventListener('click', () => {
+      this.save(char);
+      const ship = this._ship(char);
+      if (!ship) return;
+      if (!ship.cargo) ship.cargo = [];
+      ship.cargo.push({
+        id: 'cg-' + Date.now(), name: '', weight: 0, purchasePrice: 0, currentValue: 0,
+        hot: false, hidden: false, source: 'found',
+        updatedAt: new Date().toISOString(), _deleted: false, deletedAt: null,
+      });
+      this._saveAndSync(char);
+      App.renderCurrentPage();
+    });
+
+    // Fracht: gekauft — öffnet Formular, bucht bei Bestätigung eine Ausgabe
+    // und legt den Frachteintrag mit Einkauf = Wert an.
+    document.getElementById('shipCargoBuyBtn')?.addEventListener('click', () => {
+      this.save(char);
+      this._cargoModalMode = 'buy';
+      this._sellingCargoId = null;
+      document.getElementById('shipCargoModalTitle').textContent = 'Fracht gekauft';
+      document.getElementById('scmWeightWrap').style.display = '';
+      document.getElementById('scm-weight').value = '';
+      document.getElementById('scm-amount').value = '';
+      document.getElementById('scm-desc').value   = '';
+      document.getElementById('scm-date').value   = App.currentCharacter?.activeJournalDate() || '';
+      showCargoModal();
+    });
+
+    // Fracht: verkaufen — öffnet Formular vorausgefüllt mit dem aktuellen
+    // Wert; erst beim Bestätigen wird die Einnahme gebucht und der Eintrag
+    // getombstoned. Bei Abbruch geschieht nichts.
+    document.querySelectorAll('.cg-sell').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.save(char);
+        const ship = this._ship(char);
+        const item = (ship?.cargo || []).filter(c => !c._deleted)[parseInt(btn.dataset.idx)];
+        if (!item) return;
+        this._cargoModalMode  = 'sell';
+        this._sellingCargoId  = item.id;
+        document.getElementById('shipCargoModalTitle').textContent = 'Fracht verkaufen';
+        document.getElementById('scmWeightWrap').style.display = 'none';
+        document.getElementById('scm-amount').value = item.currentValue || 0;
+        document.getElementById('scm-desc').value   = 'Verkauf: ' + (item.name || '');
+        document.getElementById('scm-date').value   = App.currentCharacter?.activeJournalDate() || '';
+        showCargoModal();
+      });
+    });
+
+    // Fracht: löschen — sofortiges Tombstone, keine Transaktion, keine Rückfrage
+    // (analog Waffen-Entfernen).
+    document.querySelectorAll('.cg-del').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.save(char);
+        const ship = this._ship(char);
+        const item = (ship?.cargo || []).filter(c => !c._deleted)[parseInt(btn.dataset.idx)];
+        if (!item) return;
+        const now = new Date().toISOString();
+        item._deleted = true;
+        item.deletedAt = now;
+        item.updatedAt = now;
+        this._saveAndSync(char);
+        App.renderCurrentPage();
+      });
+    });
+
+    document.getElementById('shipCargoCancelBtn')?.addEventListener('click', closeCargoModal);
+    document.getElementById('shipCargoModal')?.addEventListener('click', e => {
+      if (e.target.id === 'shipCargoModal') closeCargoModal();
+    });
+    document.getElementById('shipCargoSaveBtn')?.addEventListener('click', () => {
+      const ship = this._ship(char);
+      if (!ship) return;
+      const desc   = document.getElementById('scm-desc').value.trim();
+      const amount = parseFloat(document.getElementById('scm-amount').value) || 0;
+      const date   = document.getElementById('scm-date').value.trim();
+      if (!desc) return;
+      const now = new Date().toISOString();
+
+      if (this._cargoModalMode === 'buy') {
+        const weight = parseFloat(document.getElementById('scm-weight').value) || 0;
+        ship.finances.transactions.push({
+          id: 'stx-' + Date.now(), ingameDate: date, description: desc,
+          amount: -amount, createdAt: Date.now(), updatedAt: now,
+        });
+        ship.finances.cashCredits -= amount;
+        if (!ship.cargo) ship.cargo = [];
+        ship.cargo.push({
+          id: 'cg-' + Date.now(), name: desc, weight, purchasePrice: amount, currentValue: amount,
+          hot: false, hidden: false, source: 'bought',
+          updatedAt: now, _deleted: false, deletedAt: null,
+        });
+      } else if (this._cargoModalMode === 'sell') {
+        ship.finances.transactions.push({
+          id: 'stx-' + Date.now(), ingameDate: date, description: desc,
+          amount, createdAt: Date.now(), updatedAt: now,
+        });
+        ship.finances.cashCredits += amount;
+        const item = (ship.cargo || []).find(c => c.id === this._sellingCargoId);
+        if (item) { item._deleted = true; item.deletedAt = now; item.updatedAt = now; }
+      }
+
+      this._cargoModalMode = null;
+      this._sellingCargoId = null;
+      this._saveAndSync(char);
+      hideCargoModal();
+      App.renderCurrentPage();
     });
 
     // Kritische Treffer: Box-Toggle (sofort speichern, kein Re-Render)

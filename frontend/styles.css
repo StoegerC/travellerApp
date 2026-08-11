@@ -7858,6 +7858,28 @@ body.dark-mode .update-reload-btn   { background: #dde0f5; color: #1a1d2e; }
 .ship-pos-name { color: #555; }
 .ship-cost-display { font-size: 14px; color: #444; margin: 0 0 8px; }
 
+/* Fracht */
+.cargo-capacity-row { margin-bottom: 10px; }
+.cargo-summary-block { margin-bottom: 14px; }
+.cargo-unit { font-size: 13px; font-weight: 400; color: #888; margin-left: 2px; }
+.cargo-overload-warn { color: #c62828; font-size: 13px; font-weight: 700; margin-top: 4px; }
+.cargo-value-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: #555;
+}
+.cargo-add-row { gap: 8px; }
+.ship-weapon-table .num { text-align: right; }
+.cg-name-view { font-weight: 600; }
+.cg-flag-cell { text-align: center; }
+.cg-flag-cell input[type="checkbox"] { width: 20px; height: 20px; cursor: pointer; }
+.cg-tag { font-size: 13px; }
+.cg-actions { white-space: nowrap; text-align: right; }
+.cg-actions .btn-info, .cg-actions .btn-danger { padding: 6px 10px; font-size: 12px; }
+
 /* ===== SCHIFFSKAMPF (Kampf-Tab) ===== */
 
 .ship-combat-section {
@@ -7998,6 +8020,9 @@ body.dark-mode .ship-dm-btn           { background: #1e2140; border-color: #3a3f
 body.dark-mode .ship-range-select     { background: #1e2140; border-color: #3a3f6b; color: #dde; }
 body.dark-mode .ship-sensor-lock-btn  { background: #1e2140; border-color: #3a3f6b; color: #9095b8; }
 body.dark-mode .ship-sensor-lock-btn.active { background: #1a3a1a; border-color: #4caf50; color: #81c784; }
+body.dark-mode .cargo-unit        { color: #6068a0; }
+body.dark-mode .cargo-overload-warn { color: #f87171; }
+body.dark-mode .cargo-value-line  { color: #9095b8; }
 
 /* ===== NOTES TABLE ===== */
 .notes-table-wrap { overflow-x: auto; margin-top: 4px; }
