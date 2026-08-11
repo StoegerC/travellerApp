@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.52.0] – 2026-08-11
+
 ### Neu
 - **Schiff: neuer Fracht-Tab** — Frachtraum-Kapazität mit Auslastungsbalken (warnt visuell bei Überladung, blockiert aber nicht), Tabelle mit Bezeichnung/Gewicht/Einkaufspreis/Wert/Gewinn-Verlust sowie den Kennzeichnungen „Heiße Ware" und „Versteckt". Fracht wird entweder über „+ Gekauft" (öffnet ein Formular, bucht automatisch eine Ausgabe in den Schiffsfinanzen) oder „+ Gefunden" (leere Zeile ohne Buchung) angelegt. „Verkaufen" öffnet ein mit dem aktuellen Wert vorausgefülltes Formular und bucht bei Bestätigung eine Einnahme; „Löschen" entfernt einen Eintrag sofort ohne Buchung. Fracht ist wie Waffen Teil des Schiffs-Sync und damit kampagnenweit sichtbar.
 
