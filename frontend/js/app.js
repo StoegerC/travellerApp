@@ -4,7 +4,7 @@
 // Laufende App-Version — wird von scripts/bump-version.js mitgebumpt.
 // Genutzt vom Import-Versionswächter (Multi-System Phase 0): JSON-Exporte
 // können ein _minAppVersion tragen, das der Import hiergegen prüft.
-const APP_VERSION = '3.53.2';
+const APP_VERSION = '3.53.3';
 
 const App = {
   currentCharacter: null,
@@ -972,7 +972,53 @@ const App = {
   // (siehe SyncMerge) auf max. 3 Versuche insgesamt, ohne Backoff — der Konfliktfall
   // ist menschen-zeitskaliert (zwei Geräte editieren im Sekundenbereich), keine
   // Serie von Retries mit Wartezeit nötig.
-  async _pushToCloud(retriesLeft = 3) {
+  // Pushes laufen streng nacheinander. Vorher konnte ein zweiter Push (500 ms
+  // Debounce nach dem naechsten Autosave) starten, waehrend der erste ueber
+  // den langsamen Tunnel noch unterwegs war — mit demselben, inzwischen
+  // veralteten expectedUpdatedAt. Der Server meldete dann einen Konflikt
+  // gegen den EIGENEN vorherigen Push, und der Konflikt-Zweig unten ersetzte
+  // den Charakter. Folge u.a.: per @-Erwaehnung angelegte Quests gingen
+  // verloren (Bug 02.12.2026). Kommt waehrend eines laufenden Pushs ein
+  // weiterer Aufruf, wird genau ein Nach-Push vorgemerkt, der danach den
+  // dann aktuellen Stand schickt.
+  // Das zurueckgegebene Promise loest erst auf, wenn auch der vorgemerkte
+  // Nach-Push durch ist — Aufrufer, die mit await auf "alles beim Server"
+  // warten (z.B. vor einem Charakterwechsel), bekommen das weiterhin.
+  _pushToCloud() {
+    if (this._pushDrain) {
+      this._pushQueued = true;
+      return this._pushDrain;
+    }
+    this._pushDrain = (async () => {
+      try {
+        do {
+          this._pushQueued = false;
+          await this._pushToCloudOnce();
+        } while (this._pushQueued);
+      } finally {
+        this._pushDrain = null;
+      }
+    })();
+    return this._pushDrain;
+  },
+
+  // Ersetzt den Inhalt des aktuellen Charakters IN-PLACE statt das Objekt
+  // auszutauschen. Offene Formulare/Widgets (z.B. die @-Autovervollstaendigung,
+  // Listener-Closures mit `const char = App.currentCharacter`) halten eine
+  // Referenz auf das Objekt vom letzten Render — im Bearbeitungsmodus wird
+  // nach einem Konflikt-Merge bewusst NICHT neu gerendert, ein ausgetauschtes
+  // Objekt liesse diese Referenzen ins Leere schreiben.
+  _replaceCurrentCharacterData(json) {
+    const target = this.currentCharacter;
+    const fresh  = Character.fromJSON(json);
+    for (const key of Object.keys(target)) {
+      if (!(key in fresh)) delete target[key];
+    }
+    Object.assign(target, fresh);
+    return target;
+  },
+
+  async _pushToCloudOnce(retriesLeft = 3) {
     if (!this.currentCharacter || this.currentCharacter.syncMode !== 'cloud') return;
     if (this._readOnlyView) return; // Meister-Ansicht eines fremden Charakters - Server wuerde ohnehin 403 liefern
     this._setSyncState('syncing');
@@ -993,11 +1039,11 @@ const App = {
       // Jemand anderes hat zwischenzeitlich einen neueren Stand gespeichert –
       // lokal mergen (nicht blind überschreiben) und erneut versuchen.
       const mergedJson = SyncMerge.mergeCharacter(this.currentCharacter.toJSON(), r.serverData, this._system().mergeSpec);
-      this.currentCharacter = Character.fromJSON(mergedJson);
+      this._replaceCurrentCharacterData(mergedJson);
       this.currentCharacter._syncMeta.updatedAt = r.serverUpdatedAt;
       window.currentCharacter = this.currentCharacter;
       if (!this.editMode && !this._isBusyEditing()) this.renderCurrentPage();
-      return this._pushToCloud(retriesLeft - 1);
+      return this._pushToCloudOnce(retriesLeft - 1);
     }
 
     this._setSyncState('error', r.conflict ? 'Sync-Konflikt, bitte erneut versuchen' : (r.error || 'Push-Fehler'));
@@ -1031,6 +1077,11 @@ const App = {
       Storage._pushTimer = null;
       await this._pushToCloud();
       if (this.editMode) return; // editMode kann sich während Push geändert haben
+    } else if (this._pushDrain) {
+      // Laufender Push: erst abwarten, sonst vergleicht der Pull gegen ein
+      // _syncMeta.updatedAt, das der Push gleich ueberholt.
+      await this._pushDrain;
+      if (this.editMode) return;
     }
     // Kein "Synchronisiere …" vorab: ob ueberhaupt Daten fliessen, weiss erst
     // die Antwort. Der onTransfer-Callback schaltet die Anzeige genau dann um,
