@@ -1298,6 +1298,32 @@ const NotesPage = {
     character.notes = data;
   },
 
+  // Verwaiste @-Erwaehnung: der Text verweist auf eine id, zu der es weder
+  // lokal noch im Kampagnen-Pool einen Eintrag gibt (auch keinen Tombstone —
+  // bewusst geloeschte Eintraege bleiben geloescht). Entstand durch den
+  // Push-Konflikt-Bug bis 3.53.2, bei dem frisch per @ angelegte Eintraege
+  // verloren gingen. Nach Rueckfrage wird ein Stub unter DERSELBEN id
+  // angelegt, damit Erwaehnung und Session-Tags wieder darauf zeigen.
+  _restoreMissingMention(type, id, name) {
+    const char = App.currentCharacter;
+    if (!char || !id || !name) return false;
+    const data = this._d(char);
+    if (this._findEntry(type, id, data)) return false;
+    const label = { persons: 'Person', locations: 'Ort', quests: App._label('quest') }[type];
+    if (!confirm(`${label} „${name}" wurde nicht gefunden (ging vermutlich beim Synchronisieren verloren). Neu anlegen?`)) return false;
+    const nameKey = type === 'quests' ? 'title' : 'name';
+    const now  = new Date().toISOString();
+    const item = { id, [nameKey]: name, createdAt: now, updatedAt: now };
+    if (type === 'persons')   { item.status = 'alive'; item.relation = 'neutral'; }
+    if (type === 'locations') { item.status = 'known'; }
+    if (type === 'quests')    { item.status = 'active'; }
+    Object.assign(item, App._extraFieldDefaults(type));
+    data[type].push(item);
+    char.notes = data;
+    this._saveAndSync(char);
+    return true;
+  },
+
   _saveAndSync(char) {
     Storage.saveCharacter(char);
     if (char.campaignId) App._syncMyCampaignEntries();
@@ -1459,6 +1485,10 @@ const NotesPage = {
         // über dessen "Zur …-Seite ↗"-Link.
         if ((chip.classList.contains('mention-chip') || chip.classList.contains('pop-chip'))
             && ['persons', 'locations', 'quests'].includes(tab)) {
+          if (chip.classList.contains('mention-chip') && this._restoreMissingMention(tab, id, chip.textContent.trim())) {
+            MentionPopover.open({ type: tab, id, anchorEl: chip, isNew: true });
+            return;
+          }
           MentionPopover.open({ type: tab, id, anchorEl: chip });
           return;
         }

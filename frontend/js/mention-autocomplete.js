@@ -275,7 +275,11 @@ const MentionAutocomplete = {
           const type   = item.dataset.ctype;
           const name   = rawQuery.trim();
           const anchorPos = range.start;
-          const entry  = this._createEntry(PLURAL[type], name, character);
+          // App.currentCharacter statt des beim attach() uebergebenen
+          // Objekts: sollte der Charakter seit dem letzten Render doch
+          // ausgetauscht worden sein, landet der neue Eintrag sonst in
+          // einer veralteten Kopie und geht beim naechsten Autosave verloren.
+          const entry  = this._createEntry(PLURAL[type], name, App.currentCharacter || character);
           insertMention(name, type, entry.id);
           closeSuggestions();
           MentionPopover.open({
