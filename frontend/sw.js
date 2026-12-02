@@ -1,4 +1,4 @@
-const CACHE = 'traveller-v3.53.3';
+const CACHE = 'traveller-v3.54.0';
 
 const ASSETS = [
   './',
@@ -17,6 +17,7 @@ const ASSETS = [
   './js/markdown.js',
   './js/mention-autocomplete.js',
   './js/notes-popover.js',
+  './js/draggable.js',
   './js/models/character.js',
   './js/sync-merge.js',
   './js/storage.js',

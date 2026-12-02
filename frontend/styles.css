@@ -9225,3 +9225,48 @@ body.dark-mode .dg-ms-label-view { color: #dde0f5; }
   border-radius: 8px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
 }
+
+/* ===== VERSCHIEBBARE POPUPS (draggable.js) ===== */
+/* Ziehgriff oben in jedem verschiebbaren Panel (Liste siehe
+   Draggable.PANEL_SELECTOR). Er ersetzt den oberen Innenabstand des Panels:
+   negative Margins in Hoehe des Panel-Paddings (--dh-pad-*), damit das Panel
+   kaum waechst, die Tippflaeche aber die vollen 44px hat. sticky: in
+   scrollenden Panels (Details, Wuerfel) bleibt der Griff oben sichtbar. */
+.mention-popover { --dh-pad-top: 14px; --dh-pad-x: 16px; }
+.dice-modal      { --dh-pad-top: 16px; --dh-pad-x: 18px; }
+.drag-handle {
+  position: sticky;
+  top: calc(-1 * var(--dh-pad-top, 24px));
+  z-index: 2;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  margin: calc(-1 * var(--dh-pad-top, 24px)) calc(-1 * var(--dh-pad-x, 24px)) -10px;
+  background: inherit;
+  border-radius: inherit;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.drag-grip {
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: #cfd3e3;
+  transition: background 0.15s;
+}
+.drag-handle:hover .drag-grip,
+.is-dragging .drag-grip { background: #667eea; }
+.is-dragging .drag-handle { cursor: grabbing; }
+/* Verschobenes Popover zeigt nicht mehr auf seinen Anker */
+.mention-popover.is-dragged .mp-arrow { display: none; }
+
+/* ===== DARK MODE: VERSCHIEBBARE POPUPS ===== */
+body.dark-mode .drag-grip { background: #3a3f6b; }
+body.dark-mode .drag-handle:hover .drag-grip,
+body.dark-mode .is-dragging .drag-grip { background: #818cf8; }
