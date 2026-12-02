@@ -744,8 +744,12 @@ const NotesPage = {
     this._prefillLocation = null;
     const l = isNew
       ? { id: 'new', name: prefill?.name || '', sector: prefill?.sector || '', uwp: prefill?.uwp || '',
-          description: '', notes: '', status: 'visited',
-          visitedDate: App.currentCharacter?.activeJournalDate() || '',
+          // Neuer Ort startet als "Bekannt" (User-Wunsch 02.12.2026), wie
+          // schon bei Tag-Picker/@-Neuanlage. Kein Besuchsdatum vorbelegen —
+          // das Feld ist bei "Bekannt" ausgeblendet; beim Umstellen auf
+          // "Besucht" belegt der change-Handler es aus dem aktiven Journal vor.
+          description: '', notes: '', status: 'known',
+          visitedDate: '',
           mapX: prefill?.mapX ?? null, mapY: prefill?.mapY ?? null,
           mapSector: prefill?.mapSector || null, mapHex: prefill?.mapHex || null }
       : this._findEntry('locations', id, data);
@@ -1240,7 +1244,7 @@ const NotesPage = {
         name:        document.getElementById('locName')?.value?.trim() || '',
         sector:      document.getElementById('locSector')?.value?.trim() || '',
         uwp:         document.getElementById('locUwp')?.value?.trim() || '',
-        status:      document.getElementById('locStatus')?.value || 'visited',
+        status:      document.getElementById('locStatus')?.value || 'known',
         visitedDate: document.getElementById('locVisitedDate')?.value || '',
         description: document.getElementById('locDescription')?.value || '',
         notes:       document.getElementById('locNotes')?.value || '',
