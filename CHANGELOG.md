@@ -7,6 +7,12 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+### Behoben
+- **Schiff: Schiffsbilder werden nicht mehr abgeschnitten** — der Bildrahmen (fest 4:3) schnitt Bilder mit abweichendem Format zu (`object-fit: cover`), z.B. bei einem langen, schmalen Ship's Boat Bug und Heck oder bei hochformatigen Deckplänen oben und unten. Jetzt wird immer das ganze Bild gezeigt (`object-fit: contain`), die Restfläche in Hintergrundfarbe. Der Rahmen bleibt 4:3, damit die ‹ ›-Navigation beim Blättern nicht springt. Gespeichert war schon immer das ganze Bild — betrifft also auch bereits hochgeladene Bilder.
+
+### Neu
+- **Schiff: Bild antippen zum Vergrößern** — öffnet das Schiffsbild in derselben Vollbild-Lightbox wie die Personen-Bilder im Journal. Schließt per Tipp oder Escape.
+
 ---
 
 ## [3.53.1] – 2026-12-02

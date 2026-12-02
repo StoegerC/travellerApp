@@ -1299,6 +1299,12 @@ const ShipPage = {
       reader.readAsDataURL(file);
     });
 
+    // Antippen vergroessert das Schiffsbild (gleiche Lightbox wie bei den
+    // Personen-Bildern im Journal) — im 4:3-Rahmen ist ein langes, schmales
+    // Schiff sonst nur klein zu sehen.
+    const shipImg = document.querySelector('#shipImgFrame .ship-portrait');
+    shipImg?.addEventListener('click', () => NotesPage._openImageLightbox(shipImg.src));
+
     // Bild-Navigation (nur lokaler Storage-Save, kein Kampagnen-Push für
     // einen reinen Bildwechsel - siehe MetadataPage-Portrait-Navigation)
     document.getElementById('shipImgPrev')?.addEventListener('click', () => {
