@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.53.3] – 2026-12-02
+
 ### Behoben
 - **Journal: per @-Erwähnung angelegte Personen/Orte/Quests gingen bei Cloud-Charakteren verloren** — die Erwähnung stand farbig im Text, Antippen öffnete aber nichts, und auf der Quest-Seite fehlte der Eintrag. Ursache: Über den langsamen Tunnel startete ein zweiter Sync-Push, während der erste noch lief, und bekam vom Server einen Konflikt gegen den eigenen vorherigen Push. Die Konfliktbehandlung ersetzte dabei den Charakter durch ein neues Objekt, ohne im Bearbeitungsmodus neu zu rendern — die @-Autovervollständigung schrieb den neuen Eintrag danach in die veraltete Kopie, der nächste Autosave verwarf ihn. Behoben dreifach: Pushes laufen jetzt streng nacheinander (keine Selbst-Konflikte mehr), ein echter Konflikt (z.B. zweites Gerät) wird in das bestehende Charakter-Objekt gemergt statt es auszutauschen, und die @-Neuanlage schreibt immer in den aktuellen Charakter.
 - **Verwaiste Erwähnungen wiederherstellen** — tippt man auf eine @-Erwähnung, deren Eintrag nicht mehr existiert (z.B. durch den obigen Fehler verloren), fragt die App, ob er unter demselben Namen neu angelegt werden soll; Erwähnung und Session-Tags zeigen danach wieder darauf. Bewusst gelöschte Einträge werden dabei nicht wiederbelebt.
