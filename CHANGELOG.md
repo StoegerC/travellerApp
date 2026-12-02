@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.53.0] – 2026-12-02
+
 ### Neu
 - **Journal: Personen-Bild in der Schnellansicht** — das Popover, das beim Tippen auf eine @-Erwähnung oder einen Personen-Tag aufgeht, zeigt jetzt das hinterlegte Bild links neben Name und Rolle (ohne Beschnitt, wie in der Detailansicht). Tipp aufs Bild vergrößert es in der Lightbox; Escape schließt dabei nur die Lightbox, das Popover bleibt offen. Personen ohne Bild sehen aus wie bisher.
 
