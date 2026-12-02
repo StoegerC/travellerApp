@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.54.0] – 2026-12-02
+
 ### Neu
 - **Popups und Dialoge lassen sich verschieben** — oben in jedem Popup sitzt jetzt ein Ziehgriff (kleiner Balken), über den es sich mit Finger oder Maus zur Seite schieben lässt, etwa um den Journal-Text unter einem Erwähnungs-Popover weiterzulesen. Gilt für: Erwähnungs-Popover im Journal (Personen/Orte/Quests, auch als Bottom-Sheet am Smartphone), Detail-Dialoge (Ausrüstungs-Merkmale, Schiffs-Notizen wie Krit-Treffer und Waffen-Merkmale, Delta-Green-Details), Finanz-Dialoge (Buchung, Wiederkehrend, Schulden, Abrechnung, Fracht), Training anlegen/abschließen, Werdegang-Term und das Würfel-Widget. Das Popup bleibt dabei immer greifbar im Bildschirm, ein Ziehen über den abgedunkelten Hintergrund schließt es nicht. Dialoge, die ihren Inhalt neu aufbauen (z.B. Notiz Lesen → Bearbeiten, neuer Wurf), bleiben an der verschobenen Stelle. Umgesetzt zentral in `draggable.js` — neue Dialoge mit einer der Panel-Klassen sind automatisch verschiebbar. Nicht verschiebbar sind bewusst die App-Dialoge (Laden, Cloud, Kampagne, Versionen) und die Vollbild-Bildansicht.
 
