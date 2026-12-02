@@ -17,6 +17,7 @@ const ASSETS = [
   './js/markdown.js',
   './js/mention-autocomplete.js',
   './js/notes-popover.js',
+  './js/draggable.js',
   './js/models/character.js',
   './js/sync-merge.js',
   './js/storage.js',
