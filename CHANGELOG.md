@@ -7,6 +7,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+### Geändert
+- **Orte: neuer Ort startet als „Bekannt" statt „Besucht"** — gilt für „+ Ort" auf der Orte-Seite und das Anlegen aus der Sternenkarte heraus (Tag-Picker, @-Erwähnung und Popover legten schon bisher „Bekannt" an). Das Besuchsdatum ist dabei ausgeblendet und leer; stellt man auf „Besucht" um, wird es wie gewohnt mit dem In-Game-Datum des aktiven Journal-Eintrags vorbelegt.
+
 ---
 
 ## [3.53.3] – 2026-12-02
