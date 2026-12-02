@@ -7,6 +7,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+### Behoben
+- **Hoher Speicherverbrauch durch den Rückgängig-Verlauf** — jedes Speichern (auch jeder reine Tabwechsel ohne Änderung) legte eine vollständige Kopie des Charakters im Arbeitsspeicher ab, bis zu 50 Stück. Bei einem Charakter mit alten, eingebetteten Bildern (5,4 MB) waren das gemessen rund 270 MB — genug, dass Safari auf dem iPad die Seite mit „Diese Webseite wurde neu geladen, weil sie sehr viel Speicher benötigt" neu lädt. Jetzt wird nur noch bei tatsächlicher Änderung eine Kopie angelegt, und der Verlauf ist zusätzlich auf rund 20 MB begrenzt (kleine Charaktere behalten weiterhin 50 Schritte, sehr große nur die letzten paar). Gleicher Testcharakter: 17 MB statt 272 MB. Nebeneffekt: „Rückgängig" muss nach Tabwechseln nicht mehr mehrfach gedrückt werden, bis sich sichtbar etwas tut.
+
 ---
 
 ## [3.54.0] – 2026-12-02
