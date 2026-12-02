@@ -9,6 +9,13 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ---
 
+## [3.53.1] – 2026-12-02
+
+### Geändert
+- **Log: Überschriften-Linien folgen der Gliederung** — Hauptabschnitte (`#`) haben jetzt die blaue Akzentlinie, Unterabschnitte (`##`) eine dezente graue. Bisher war es umgekehrt, weil `##`-Überschriften versehentlich die blaue Linie der Seitenüberschriften erbten. Gilt im hellen und dunklen Theme und überall, wo Markdown gerendert wird (Journal, Beschreibungen von Personen/Orten/Quests).
+
+---
+
 ## [3.53.0] – 2026-12-02
 
 ### Neu
