@@ -75,13 +75,24 @@ const MentionPopover = {
       statusSel.addEventListener('change', () => syncVisited(true));
     }
 
+    const personImg = panel.querySelector('.mp-person-img');
+    if (personImg) {
+      panel.querySelector('.mp-person-img-wrap')
+        .addEventListener('click', () => NotesPage._openImageLightbox(personImg.src));
+    }
+
     panel.querySelector('.mp-apply').addEventListener('click', () => this._apply());
     panel.querySelector('.mp-cancel').addEventListener('click', () => this.close());
     panel.querySelector('.mp-open-page').addEventListener('click', () => this._openFullPage());
     backdrop.addEventListener('click', (e) => {
       if (e.target === backdrop) this._requestCancel();
     });
-    this._onKey = (e) => { if (e.key === 'Escape') this._requestCancel(); };
+    // Escape bei offener Bild-Lightbox schließt nur die Lightbox (deren
+    // eigener Listener), nicht zusätzlich das Popover darunter.
+    this._onKey = (e) => {
+      if (e.key !== 'Escape' || document.querySelector('.img-lightbox-overlay')) return;
+      this._requestCancel();
+    };
     document.addEventListener('keydown', this._onKey);
 
     this._position(anchorEl);
@@ -137,14 +148,27 @@ const MentionPopover = {
 
     let fields = '';
     if (type === 'persons') {
-      fields = `
-        <div class="form-group"><label>Name</label>
-          <input type="text" id="mpName" value="${e(entry.name)}"></div>
-        <div class="mp-row">
-          ${App._renderExtraFields('persons', entry, 'mp-extra')}
-          <div class="form-group"><label>Rolle</label>
-            <input type="text" id="mpRole" value="${e(entry.role)}" placeholder="z.B. Händler, Informant"></div>
-        </div>
+      // Personen-Bild links neben Name/Rolle (User-Wunsch 01.12.2026), nur
+      // wenn eins hinterlegt ist — kein Platzhalter, damit Neuanlagen über
+      // den Tag-Picker kompakt bleiben. Tipp darauf öffnet die Lightbox.
+      const imgSrc = NotesPage._personImgSrc(entry);
+      const headFields = `
+          <div class="form-group"><label>Name</label>
+            <input type="text" id="mpName" value="${e(entry.name)}"></div>
+          <div class="mp-row">
+            ${App._renderExtraFields('persons', entry, 'mp-extra')}
+            <div class="form-group"><label>Rolle</label>
+              <input type="text" id="mpRole" value="${e(entry.role)}" placeholder="z.B. Händler, Informant"></div>
+          </div>`;
+      fields = imgSrc
+        ? `<div class="mp-person-top">
+            <button type="button" class="mp-person-img-wrap" aria-label="Bild vergrößern">
+              <img src="${e(imgSrc)}" class="mp-person-img" alt="">
+            </button>
+            <div class="mp-person-fields">${headFields}</div>
+          </div>`
+        : headFields;
+      fields += `
         <div class="mp-row">
           <div class="form-group"><label>Beziehung</label>
             <select id="mpRelation">
