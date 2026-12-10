@@ -4,15 +4,22 @@
 // Laufende App-Version — wird von scripts/bump-version.js mitgebumpt.
 // Genutzt vom Import-Versionswächter (Multi-System Phase 0): JSON-Exporte
 // können ein _minAppVersion tragen, das der Import hiergegen prüft.
-const APP_VERSION = '3.54.0';
+const APP_VERSION = '3.54.1';
 
 const App = {
   currentCharacter: null,
   currentPage: 'metadata',
   editMode: false,
   _autosaveTimer: null,
-  _undoStack: [],
+  _undoStack: [],      // JSON-Strings (nicht Objekte): billiger Gleichheitsvergleich, Groesse messbar
+  _undoBytes: 0,
   _MAX_UNDO: 50,
+  // Obergrenze fuer den ganzen Rueckgaengig-Stapel (~Zeichen ≈ Bytes). Jeder
+  // Eintrag ist eine VOLLE Kopie des Charakters — bei einem Charakter mit
+  // alten eingebetteten Base64-Bildern (5 MB) hielten 50 Eintraege rund
+  // 270 MB im Speicher, und Safari auf dem iPad lud den Tab neu ("Webseite
+  // benoetigt sehr viel Speicher"). Kleine Charaktere behalten 50 Schritte.
+  _MAX_UNDO_BYTES: 20 * 1024 * 1024,
   _lastVersionSave: 0,
   _syncState: { status: 'idle', lastSync: null, error: null },
   _pendingPush: false, // lokale Änderung geplant, aber noch nicht auf dem Server bestätigt
@@ -461,6 +468,7 @@ const App = {
     this._updateUnknownSystemBanner();
     this.editMode = false;
     this._undoStack = [];
+    this._undoBytes = 0;
     this._updateUndoBtn();
     this._updateHeaderName(); this._updateHeaderBanner(); DiceRoller.updateVisibility(); PdfExport.updateVisibility();
     this._syncState = { status: 'idle', lastSync: null, error: null };
@@ -540,6 +548,7 @@ const App = {
     window.currentCharacter = char;
     localStorage.setItem(this._LAST_CHAR_KEY, char.id);
     this._undoStack = [];
+    this._undoBytes = 0;
     this._updateUndoBtn();
     this.editMode = true;
     this._syncState = { status: 'idle', lastSync: null, error: null };
@@ -730,8 +739,21 @@ const App = {
 
   _takeSnapshot() {
     if (!this.currentCharacter) return;
-    this._undoStack.push(this.currentCharacter.toJSON());
-    if (this._undoStack.length > this._MAX_UNDO) this._undoStack.shift();
+    const snap = JSON.stringify(this.currentCharacter.toJSON());
+    // Unveraenderter Stand (z.B. reiner Tabwechsel im Lesemodus) → keine
+    // weitere identische Kopie. Vorher landete jeder Tabwechsel im Stapel,
+    // und "Rueckgaengig" musste mehrfach gedrueckt werden, bis sich sichtbar
+    // etwas tat.
+    if (snap === this._undoStack[this._undoStack.length - 1]) return;
+    this._undoStack.push(snap);
+    this._undoBytes += snap.length;
+    // Aelteste Eintraege verwerfen, bis Anzahl UND Gesamtgroesse passen —
+    // den juengsten aber immer behalten, sonst ginge Rueckgaengig bei sehr
+    // grossen Charakteren gar nicht mehr.
+    while (this._undoStack.length > 1 &&
+           (this._undoStack.length > this._MAX_UNDO || this._undoBytes > this._MAX_UNDO_BYTES)) {
+      this._undoBytes -= this._undoStack.shift().length;
+    }
     this._updateUndoBtn();
   },
 
@@ -747,8 +769,9 @@ const App = {
 
   undo() {
     if (!this._undoStack.length) return;
-    const json = this._undoStack.pop();
-    this.currentCharacter = Character.fromJSON(json);
+    const snap = this._undoStack.pop();
+    this._undoBytes -= snap.length;
+    this.currentCharacter = Character.fromJSON(JSON.parse(snap));
     window.currentCharacter = this.currentCharacter;
     Storage.saveCharacter(this.currentCharacter);
     this._updateHeaderName(); this._updateHeaderBanner(); DiceRoller.updateVisibility(); PdfExport.updateVisibility();
