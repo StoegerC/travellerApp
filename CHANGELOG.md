@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.60.0] – 2026-12-31
+
 ### Hinzugefügt
 - **Journal: Einfügen-Buttons „+ Person“, „+ Ort“, „+ Quest“** unter allen @-fähigen Textfeldern (Bericht, Personen-/Orts-Beschreibung, Orts-Notizen, Quest-Ziel und -Beschreibung) im Bearbeiten-Modus. Ein Tipp legt den Eintrag an, setzt die Erwähnung an die Cursor-Position (ohne vorherigen Fokus ans Textende) und öffnet das Popover zum Befüllen – wie die Neuanlage per @. Markierter Text wird zum Namen; ohne Markierung steht „Neue Person“ o. ä. markiert im Namensfeld, und der beim Übernehmen eingegebene Name wird in die Erwähnung übernommen. Abbrechen nimmt einen solchen Platzhalter-Eintrag samt Erwähnung wieder zurück.
 
