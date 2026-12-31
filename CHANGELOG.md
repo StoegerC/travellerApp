@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.55.0] – 2026-12-31
+
 ### Geändert
 - **Bild-Upload in Detail-Dialogen ist jetzt sichtbar und schneller** — beim Bild zu einem Ausrüstungsgegenstand (und den Delta-Green-Details) passierte nach der Dateiauswahl bisher scheinbar nichts („Keine Datei ausgewählt"), während im Hintergrund das Originalfoto (iPad: 3–8 MB) über den Tunnel hochlud. Jetzt: die gewählte Datei erscheint sofort abgedunkelt in der Vorschau, darüber „Wird hochgeladen … NN %" mit Fortschrittsbalken und Dateigröße, danach kurz „✓ Bild gespeichert". Verkleinert wird vorher nur, wenn es sich lohnt: Bilder bis 1 MB und bis 6 Megapixel gehen unverändert hoch (Text in Bildern bleibt scharf). Größere werden auf höchstens 6 Megapixel gebracht — gemessen an der Pixelanzahl, nicht an der längsten Kante, damit lange, schmale Bilder nicht unnötig schrumpfen; 6 MP liegt knapp über dem iPad-Pro-Bildschirm und hält den Speicherbedarf beim Anzeigen klein. PNG bleibt dabei PNG, Fotos werden JPEG mit 90 % Qualität (ein 12-MP-Foto mit 3,4 MB wird so zu ~1,7 MB). „Speichern" und die Dateiauswahl sind während des Uploads gesperrt. Das Bild wird nach dem Upload sofort gesichert — ein „Schließen" (auch mitten im Upload) verwirft es nicht mehr. Schlägt der Upload fehl, steht der Grund direkt im Dialog (z.B. lokaler Charakter ohne Cloud-Sync, abgelaufene Anmeldung). Gemeinsamer Baustein `FileSync.attachImageUpload()`.
 
