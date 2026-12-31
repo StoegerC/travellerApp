@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.61.0] – 2026-12-31
+
 ### Geändert
 - **Journal: Logbuch-Ansicht (Traveller).** Überarbeitete Leseansicht der Journal-Einträge:
   - Klare Hierarchie: Titel am größten und hellsten (1.9rem), H2 1.3rem, H3 1.05rem gedämpft; keine Trennlinien mehr unter Überschriften, Gliederung über Abstände. Textbreite max. 70 Zeichen, Zeilenhöhe 1.65, unten Platz für den Würfel-Button.
