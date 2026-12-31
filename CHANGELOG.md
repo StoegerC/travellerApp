@@ -9,6 +9,13 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ---
 
+## [3.56.0] – 2026-12-31
+
+### Neu
+- **Karte: Overlay für eingetragene Orte und offene Quests** — eingetragene Orte mit Kartenverknüpfung werden auf der Sternenkarte farbig markiert (grün = besucht, blau = bekannt/Gerücht), Systeme mit offenen Quests (aktiv oder Backlog, über die Ortsverknüpfung der Quest) bekommen zusätzlich einen orangen Punkt. Eine Leiste über der Karte zeigt Legende und alle markierten Systeme mit Anzahl offener Quests; Antippen springt zum System und zeigt darunter dessen Orte (mit Status) und offenen Quests — die sich wie im Journal per Antippen im Popover öffnen. Dasselbe Infofeld erscheint auch, wenn man ein eingetragenes System über die Suche findet. Overlay per Schalter ein-/ausschaltbar (pro Gerät gemerkt). Berücksichtigt auch in der Kampagne geteilte Orte und Quests. Technisch: Travellermap ist eine fremde Seite, die App kann nicht hineinzeichnen — die Markierungen sind Kreis-Overlays über die Travellermap-Adresse (`oc=`), Positionen aus Sektor-Koordinaten + Hex berechnet bzw. für über die Sternenkarte angelegte Orte bei Travellermap nachgeschlagen. Einschränkungen: Travellermap kann keine Beschriftungen zeichnen (daher die Leiste), und ein Umschalten bzw. geänderte Orte/Quests laden die Karte an der zuletzt angesteuerten Position neu.
+
+---
+
 ## [3.55.0] – 2026-12-31
 
 ### Geändert

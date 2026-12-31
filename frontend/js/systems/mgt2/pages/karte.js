@@ -5,6 +5,15 @@ const KartePage = {
   _mapFocusId:       null,
   _mapScrollHandler: null,
   _mapResizeHandler: null,
+  _slotObserver:     null,
+  // Zuletzt angesteuerte Kartenposition — damit das Overlay beim Ein-/
+  // Ausschalten bzw. nach Datenänderungen an derselben Stelle neu laden kann
+  // (die Position nach eigenem Verschieben im iframe kennen wir nicht:
+  // fremde Seite, Travellermap meldet sie nicht).
+  _lastNav:          { sector: 'Spinward Marches', hex: '1910', scale: 32 },
+  _appliedOverlay:   null,   // oc=-String des aktuell geladenen iframes
+  _coordCache:       {},     // "Sektor|Hex" → {sx, sy} für Orte ohne gespeicherte Sektor-Koordinaten
+  _OVERLAY_KEY:      'traveller_map_overlay',
 
   render(character) {
     return `<h2>Karte</h2>
@@ -18,6 +27,7 @@ const KartePage = {
           <div id="mapSearchSuggestions" class="map-suggestions"></div>
         </div>
       </div>
+      ${this._overlayBarHtml(character)}
       <div id="mapIframeSlot" class="traveller-map-iframe"></div>
       <div id="mapWorldInfo" class="map-world-info" style="display:none"></div>
     </div>`;
@@ -27,6 +37,7 @@ const KartePage = {
 
   attachListeners() {
     this._attachMapSearch();
+    this._attachOverlayBar();
     this._initMapIframe();
   },
 
@@ -35,6 +46,8 @@ const KartePage = {
   hideMapIframe() {
     const host = document.getElementById('map-iframe-host');
     if (host) host.style.display = 'none';
+    this._slotObserver?.disconnect();
+    this._slotObserver = null;
     const content = document.querySelector('.content');
     if (this._mapScrollHandler) {
       content?.removeEventListener('scroll', this._mapScrollHandler);
@@ -61,17 +74,29 @@ const KartePage = {
   _initMapIframe() {
     const iframe = document.getElementById('travellerMapFrame');
     if (!iframe) return;
-    const DEFAULT = 'https://travellermap.com/?sector=Spinward+Marches&hex=1910&scale=32&style=poster&options=87046';
 
     if (this._mapFocusId) {
-      const data  = window.currentCharacter?.notes || { locations: [] };
-      const focus = (data.locations || []).find(l => l.id === this._mapFocusId);
+      const focus = this._allLocations().find(l => l.id === this._mapFocusId);
       this._mapFocusId = null;
       if (focus?.mapSector && focus?.mapHex) {
-        iframe.src = `https://travellermap.com/?sector=${encodeURIComponent(focus.mapSector)}&hex=${focus.mapHex}&scale=64&style=poster&options=87046`;
+        this._navigate({ sector: focus.mapSector, hex: focus.mapHex, scale: 64 });
       }
     } else if (!iframe.src || iframe.src === 'about:blank') {
-      iframe.src = DEFAULT;
+      this._navigate(this._lastNav);
+    } else if (this._overlayParam() !== this._appliedOverlay) {
+      // Orte/Quests haben sich seit dem letzten Laden geändert (oder das
+      // Overlay wurde umgeschaltet) → mit frischem Overlay neu laden.
+      this._navigate(this._lastNav);
+    }
+    this._resolveMissingCoords();
+
+    // Höhe des Karten-Slots ändert sich, wenn die Welteninfo unten auf-/
+    // zugeht — der fixierte iframe-Host muss dann mitziehen.
+    this._slotObserver?.disconnect();
+    const slot = document.getElementById('mapIframeSlot');
+    if (slot && typeof ResizeObserver !== 'undefined') {
+      this._slotObserver = new ResizeObserver(() => this._syncMapPos());
+      this._slotObserver.observe(slot);
     }
 
     const content = document.querySelector('.content');
@@ -98,11 +123,8 @@ const KartePage = {
     const selectResult = (result) => {
       input.value = result.name;
       suggestEl.innerHTML = '';
-      const frame = document.getElementById('travellerMapFrame');
-      if (frame && result.sector) {
-        let url = `https://travellermap.com/?sector=${encodeURIComponent(result.sector)}&scale=${result.navScale}&style=poster&options=87046`;
-        if (result.hex) url += `&hex=${result.hex}`;
-        frame.src = url;
+      if (result.sector) {
+        this._navigate({ sector: result.sector, hex: result.hex || null, scale: result.navScale });
       }
       this._showMapWorldInfo(result);
       document.querySelectorAll('.map-loc-chip').forEach(c => c.classList.remove('active'));
@@ -176,11 +198,214 @@ const KartePage = {
         <span title="Regierung">🏛 ${this._esc(uwp.government)}</span>
         <span title="Gesetzesstufe">⚖️ Gesetz ${this._esc(uwp.lawLevel)}</span>
         <span title="Technologiestufe">🔧 ${this._esc(uwp.techLevel)}</span>
-      </div>` : ''}`;
+      </div>` : ''}
+      ${this._worldNotesHtml(result)}`;
     document.getElementById('mapWiClose')?.addEventListener('click', () => {
       el.style.display = 'none';
       document.querySelectorAll('.map-loc-chip').forEach(c => c.classList.remove('active'));
     });
+    // Quests/Ort im Infofeld → Erwähnungs-Popover (wie im Journal)
+    el.querySelectorAll('[data-pop-type]').forEach(btn => {
+      btn.addEventListener('click', () => MentionPopover.open({ type: btn.dataset.popType, id: btn.dataset.popId, anchorEl: btn }));
+    });
+  },
+
+  // ── Overlay: Orte & offene Quests ────────────────────────────────────────
+  //
+  // Travellermap ist eine fremde Seite im iframe — hineinzeichnen kann die
+  // App nicht. Die Karte nimmt aber Kreis-Overlays per URL entgegen
+  // (oc=x!y!r!farbe~…, Karten-Koordinaten, siehe travellermap.com/doc/api).
+  // Pro eingetragenem Ort ein Kreis (grün = besucht, blau = bekannt/Gerücht),
+  // Systeme mit offenen Quests zusätzlich ein kleiner oranger Punkt über
+  // der Welt. Beschriftungen kann Travellermap nicht — Namen und Quests stehen
+  // deshalb in der Leiste über der Karte bzw. im Infofeld darunter.
+  // Nachteil: Overlay ändern = iframe neu laden (springt zur letzten
+  // angesteuerten Position zurück).
+
+  _overlayOn() {
+    return localStorage.getItem(this._OVERLAY_KEY) !== '0';
+  },
+
+  _allLocations() {
+    const char = window.currentCharacter;
+    if (!char) return [];
+    return [...NotesPage._dVisible(char).locations, ...NotesPage._extEntries('locations')];
+  },
+
+  _openQuestsFor(locId) {
+    const char = window.currentCharacter;
+    if (!char) return [];
+    const quests = [...NotesPage._dVisible(char).quests, ...NotesPage._extEntries('quests')];
+    return quests.filter(q => ['active', 'backlog'].includes(q.status || 'active')
+                            && (q.locationIds || []).includes(locId));
+  },
+
+  // Sektor-Koordinaten (SectorX/Y) + Hex → Kartenkoordinaten, nach den
+  // Formeln aus der Travellermap-API-Doku (Y-Achse zeigt nach oben).
+  _mapXY(sx, sy, hex) {
+    const hx = parseInt(String(hex).slice(0, 2), 10);
+    const hy = parseInt(String(hex).slice(2, 4), 10);
+    if ([sx, sy, hx, hy].some(v => !Number.isFinite(v))) return null;
+    const wx = sx * 32 + (hx - 1);
+    const wy = sy * 40 + (hy - 40);
+    const ix = wx - 0.5;
+    const iy = (wx % 2 === 0) ? wy - 0.5 : wy;
+    return { x: ix * Math.cos(Math.PI / 6), y: -iy };
+  },
+
+  _sectorCoords(loc) {
+    if (loc.mapX != null && loc.mapY != null && loc.mapX !== '' && loc.mapY !== '') {
+      return { sx: Number(loc.mapX), sy: Number(loc.mapY) };
+    }
+    return this._coordCache[`${loc.mapSector}|${loc.mapHex}`] || null;
+  },
+
+  // Für die Karte relevante Orte, gruppiert nach System (Sektor+Hex) —
+  // mehrere Orte im selben System ergeben einen Eintrag.
+  _overlaySystems() {
+    const bySys = new Map();
+    for (const loc of this._allLocations()) {
+      if (!loc.mapSector || !loc.mapHex) continue;
+      const key = `${loc.mapSector}|${loc.mapHex}`;
+      if (!bySys.has(key)) bySys.set(key, { key, sector: loc.mapSector, hex: loc.mapHex, locations: [], quests: [] });
+      const sys = bySys.get(key);
+      sys.locations.push(loc);
+      for (const q of this._openQuestsFor(loc.id)) {
+        if (!sys.quests.some(x => x.id === q.id)) sys.quests.push(q);
+      }
+    }
+    for (const sys of bySys.values()) {
+      sys.visited = sys.locations.some(l => l.status === 'visited');
+      const c = sys.locations.map(l => this._sectorCoords(l)).find(Boolean);
+      sys.pos = c ? this._mapXY(c.sx, c.sy, sys.hex) : null;
+      sys.name = sys.locations.map(l => l.name).filter(Boolean).join(' / ') || `${sys.sector} ${sys.hex}`;
+    }
+    return [...bySys.values()].sort((a, b) =>
+      (b.quests.length - a.quests.length) || (Number(b.visited) - Number(a.visited)) || a.name.localeCompare(b.name, 'de'));
+  },
+
+  _overlayParam() {
+    if (!this._overlayOn()) return '';
+    const f = n => n.toFixed(3);
+    const parts = [];
+    for (const sys of this._overlaySystems()) {
+      if (!sys.pos) continue;
+      parts.push(`${f(sys.pos.x)}!${f(sys.pos.y)}!0.42!${sys.visited ? '%2300c853' : '%232979ff'}`);
+      // Quest-Punkt senkrecht über der Welt: bleibt im eigenen Hex (halbe
+      // Hex-Höhe = 0,5), diagonal versetzt ragte er ins Nachbarsystem.
+      if (sys.quests.length) parts.push(`${f(sys.pos.x)}!${f(sys.pos.y + 0.3)}!0.22!%23ff6d00`);
+    }
+    return parts.length ? `oc=${parts.join('~')}` : '';
+  },
+
+  _navigate({ sector, hex, scale }) {
+    const iframe = document.getElementById('travellerMapFrame');
+    if (!iframe || !sector) return;
+    this._lastNav = { sector, hex: hex || null, scale: scale || 32 };
+    let url = `https://travellermap.com/?sector=${encodeURIComponent(sector)}&scale=${this._lastNav.scale}&style=poster&options=87046`;
+    if (hex) url += `&hex=${encodeURIComponent(hex)}`;
+    const oc = this._overlayParam();
+    if (oc) url += `&${oc}`;
+    this._appliedOverlay = oc;
+    iframe.src = url;
+  },
+
+  // Orte, die per Sternenkarte angelegt wurden, haben evtl. nur Sektorname +
+  // Hex (keine SectorX/Y). Die fehlenden Koordinaten einmal bei Travellermap
+  // nachschlagen (nur im Speicher gecacht) und dann das Overlay auffrischen.
+  async _resolveMissingCoords() {
+    const missing = this._allLocations().filter(l =>
+      l.mapSector && l.mapHex && !this._sectorCoords(l) && !this._coordCache[`${l.mapSector}|${l.mapHex}`]);
+    if (!missing.length) return;
+    let found = false;
+    for (const l of missing) {
+      const key = `${l.mapSector}|${l.mapHex}`;
+      if (this._coordCache[key] !== undefined) continue;
+      this._coordCache[key] = null; // läuft/fehlgeschlagen → nicht erneut anfragen
+      try {
+        const res = await fetch(`https://travellermap.com/api/coordinates?sector=${encodeURIComponent(l.mapSector)}&hex=${encodeURIComponent(l.mapHex)}`, { mode: 'cors' });
+        if (!res.ok) continue;
+        const j = await res.json();
+        const sx = j.sx ?? j.Sx ?? j.SX, sy = j.sy ?? j.Sy ?? j.SY;
+        if (Number.isFinite(sx) && Number.isFinite(sy)) { this._coordCache[key] = { sx, sy }; found = true; }
+      } catch { /* offline: Ort bleibt ohne Kreis, steht aber in der Liste */ }
+    }
+    if (found && App.currentPage === 'karte') {
+      this._refreshOverlayBar();
+      if (this._overlayParam() !== this._appliedOverlay) this._navigate(this._lastNav);
+    }
+  },
+
+  _overlayBarHtml() {
+    const systems = this._overlaySystems();
+    const on = this._overlayOn();
+    const chips = systems.map(sys => `
+      <button type="button" class="map-sys-chip${sys.visited ? ' is-visited' : ''}" data-sys="${this._esc(sys.key)}"
+              title="${this._esc(`${sys.sector} ${sys.hex}`)}">
+        <span class="map-sys-dot"></span>${this._esc(sys.name)}${sys.quests.length ? `<span class="map-sys-quests">🎯 ${sys.quests.length}</span>` : ''}${sys.pos ? '' : '<span class="map-sys-nopos" title="Position wird ermittelt / unbekannt">?</span>'}
+      </button>`).join('');
+    return `<div class="map-overlay-bar" id="mapOverlayBar">
+      <button type="button" id="mapOverlayToggle" class="map-overlay-toggle${on ? ' is-on' : ''}" aria-pressed="${on}">
+        ${on ? '◉' : '○'} Overlay
+      </button>
+      ${on ? `<span class="map-legend">
+        <span class="map-legend-item"><span class="map-sys-dot is-visited"></span>Besucht</span>
+        <span class="map-legend-item"><span class="map-sys-dot"></span>Eingetragen</span>
+        <span class="map-legend-item"><span class="map-sys-dot is-quest"></span>Offene ${this._esc(App._label('quests'))}</span>
+      </span>
+      <div class="map-sys-list">${chips || `<span class="map-sys-empty">Noch keine Orte mit Kartenverknüpfung</span>`}</div>` : ''}
+    </div>`;
+  },
+
+  _refreshOverlayBar() {
+    const bar = document.getElementById('mapOverlayBar');
+    if (!bar) return;
+    bar.outerHTML = this._overlayBarHtml();
+    this._attachOverlayBar();
+    this._syncMapPos();
+  },
+
+  _attachOverlayBar() {
+    document.getElementById('mapOverlayToggle')?.addEventListener('click', () => {
+      localStorage.setItem(this._OVERLAY_KEY, this._overlayOn() ? '0' : '1');
+      this._refreshOverlayBar();
+      this._navigate(this._lastNav);
+    });
+    document.querySelectorAll('.map-sys-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const sys = this._overlaySystems().find(s => s.key === chip.dataset.sys);
+        if (!sys) return;
+        document.querySelectorAll('.map-sys-chip').forEach(c => c.classList.toggle('active', c === chip));
+        this._navigate({ sector: sys.sector, hex: sys.hex, scale: 64 });
+        const loc = sys.locations[0];
+        this._showMapWorldInfo({
+          type: 'world', icon: '🌐', name: sys.name, sector: sys.sector, hex: sys.hex, uwp: loc.uwp || '',
+        });
+      });
+    });
+  },
+
+  // Zusatz fürs Infofeld: passt das gezeigte System zu eingetragenen Orten,
+  // deren Status und die offenen Quests dort anzeigen.
+  _worldNotesHtml(result) {
+    if (result.type !== 'world' || !result.sector || !result.hex) return '';
+    const sys = this._overlaySystems().find(s =>
+      s.hex === result.hex && s.sector.toLowerCase() === String(result.sector).toLowerCase());
+    if (!sys) return '';
+    const locs = sys.locations.map(l => `
+      <button type="button" class="map-wi-chip" data-pop-type="locations" data-pop-id="${this._esc(l.id)}">
+        ${l.status === 'visited' ? '🟢' : '🔵'} ${this._esc(l.name || 'Ort')} · ${this._esc(NotesPage._locStatusLabel(l.status))}
+      </button>`).join('');
+    const quests = sys.quests.length
+      ? sys.quests.map(q => `
+        <button type="button" class="map-wi-chip map-wi-quest" data-pop-type="quests" data-pop-id="${this._esc(q.id)}">
+          🎯 ${this._esc(q.title || 'Ohne Titel')}${q.status === 'backlog' ? ' <em>(Backlog)</em>' : ''}
+        </button>`).join('')
+      : `<span class="map-wi-none">Keine offenen ${this._esc(App._label('quests'))}</span>`;
+    return `<div class="map-wi-notes">
+      <div class="map-wi-row">${locs}</div>
+      <div class="map-wi-row">${quests}</div>
+    </div>`;
   },
 
   // ── Hilfsmethoden ────────────────────────────────────────────────────────
