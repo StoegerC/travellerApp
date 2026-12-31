@@ -9457,3 +9457,28 @@ body.dark-mode .map-sys-chip { border-color: #2c3050; }
 body.dark-mode .pf-chip.pf-fav.active       { background: #b45309; border-color: #b45309; color: #fff; }
 body.dark-mode .pf-chip.pf-insession.active { background: #0f766e; border-color: #0f766e; color: #fff; }
 body.dark-mode .map-ov-warn { background: rgba(245, 158, 11, 0.12); border-color: #d97706; }
+
+/* ===== JOURNAL: EINFÜGEN-BUTTONS (Person/Ort/Quest an Cursor-Position) ===== */
+.mention-insert-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.mention-insert-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 18px;
+  border: 1.5px dashed #c7cbe0;
+  background: #f7f8fc;
+  color: #4b5280;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mention-insert-btn:hover { border-color: #667eea; color: #667eea; }
+.mention-insert-btn:active { background: #eceefa; }
+
+body.dark-mode .mention-insert-btn { background: #1d2035; border-color: #3a3f63; color: #b6badb; }
+body.dark-mode .mention-insert-btn:hover { border-color: #818cf8; color: #c7cbff; }
+body.dark-mode .mention-insert-btn:active { background: #252a45; }

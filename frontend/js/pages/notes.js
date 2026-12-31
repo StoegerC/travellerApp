@@ -374,6 +374,7 @@ const NotesPage = {
               <textarea id="sessionContent" rows="14" placeholder="Bericht … ('@' verlinkt Personen/Orte/${App._label('quests')})">${this._esc(s.content || '')}</textarea>
               <div id="sessionMentionSuggestions" class="loc-suggestions mention-suggestions" style="display:none"></div>
             </div>
+            ${MentionAutocomplete.insertBarHtml('sessionContent')}
             <span class="md-hint">**fett** · *kursiv* · # Überschrift · - Liste · | Tabelle | · @ verlinkt Personen/Orte/${App._label('quests')}</span>
           </div>
 
@@ -633,6 +634,7 @@ const NotesPage = {
               <textarea id="personDescription" rows="5" placeholder="Aussehen, Eigenheiten, wichtige Infos …">${this._esc(p.description)}</textarea>
               <div id="personDescriptionSuggestions" class="loc-suggestions mention-suggestions" style="display:none"></div>
             </div>
+            ${MentionAutocomplete.insertBarHtml('personDescription')}
             <span class="md-hint">**fett** · *kursiv* · # Überschrift · | Tabelle | · @ verlinkt Personen/Orte/${App._label('quests')}/Journal</span>
           </div>
           <div class="form-group form-group-ts">
@@ -844,6 +846,7 @@ const NotesPage = {
               <textarea id="locDescription" rows="4" placeholder="Atmosphäre, Regierung, wichtige Orte …">${this._esc(l.description)}</textarea>
               <div id="locDescriptionSuggestions" class="loc-suggestions mention-suggestions" style="display:none"></div>
             </div>
+            ${MentionAutocomplete.insertBarHtml('locDescription')}
             <span class="md-hint">**fett** · *kursiv* · # Überschrift · | Tabelle | · @ verlinkt Personen/Orte/${App._label('quests')}/Journal</span>
           </div>
           <div class="form-group"><label>Notizen</label>
@@ -851,6 +854,7 @@ const NotesPage = {
               <textarea id="locNotes" rows="3" placeholder="Persönliche Anmerkungen, Gerüchte, Kontakte …">${this._esc(l.notes)}</textarea>
               <div id="locNotesSuggestions" class="loc-suggestions mention-suggestions" style="display:none"></div>
             </div>
+            ${MentionAutocomplete.insertBarHtml('locNotes')}
             <span class="md-hint">**fett** · *kursiv* · # Überschrift · | Tabelle | · @ verlinkt Personen/Orte/${App._label('quests')}/Journal</span>
           </div>
           <div class="form-group form-group-ts">
@@ -1055,6 +1059,7 @@ const NotesPage = {
               <textarea id="questObjective" rows="3" placeholder="Was muss erreicht werden?">${this._esc(q.objective)}</textarea>
               <div id="questObjectiveSuggestions" class="loc-suggestions mention-suggestions" style="display:none"></div>
             </div>
+            ${MentionAutocomplete.insertBarHtml('questObjective')}
             <span class="md-hint">**fett** · *kursiv* · - Liste · | Tabelle | · @ verlinkt Personen/Orte/${App._label('quests')}/Journal</span>
           </div>
           <div class="form-group"><label>Belohnung</label>
@@ -1065,6 +1070,7 @@ const NotesPage = {
               <textarea id="questDescription" rows="4" placeholder="Kontext, Hinweise, offene Fragen …">${this._esc(q.description)}</textarea>
               <div id="questDescriptionSuggestions" class="loc-suggestions mention-suggestions" style="display:none"></div>
             </div>
+            ${MentionAutocomplete.insertBarHtml('questDescription')}
             <span class="md-hint">**fett** · *kursiv* · # Überschrift · | Tabelle | · @ verlinkt Personen/Orte/${App._label('quests')}/Journal</span>
           </div>
           <div class="form-group form-group-ts">
@@ -1651,6 +1657,7 @@ const NotesPage = {
     MentionAutocomplete.attach('locNotes',             'locNotesSuggestions',            char);
     MentionAutocomplete.attach('questObjective',       'questObjectiveSuggestions',      char);
     MentionAutocomplete.attach('questDescription',     'questDescriptionSuggestions',    char);
+    MentionAutocomplete.attachInsertBars(char);
 
     // Tag-Picker
     this._attachTagPicker();

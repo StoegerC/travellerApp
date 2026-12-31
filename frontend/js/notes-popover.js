@@ -35,7 +35,10 @@ const MentionPopover = {
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   },
 
-  open({ type, id, anchorEl = null, isNew = false }) {
+  // selectName: Namensfeld fokussieren und markieren (Platzhaltername aus den
+  // Einfügen-Buttons). onApply(entry) nach "Übernehmen", onCancel() nach
+  // Abbrechen/Verwerfen — für die Einfügen-Buttons im Journal.
+  open({ type, id, anchorEl = null, isNew = false, selectName = false, onApply = null, onCancel = null }) {
     if (!['persons', 'locations', 'quests'].includes(type)) return;
     const char = App.currentCharacter;
     if (!char) return;
@@ -55,6 +58,8 @@ const MentionPopover = {
     this._backdrop = backdrop;
     this._panel    = panel;
     this._ctx      = { type, id };
+    this._onApply  = onApply;
+    this._onCancel = onCancel;
     this._initial  = JSON.stringify(this._readFields());
 
     // Orts-Popover: Besuchsdatum nur bei Status "Besucht" zeigen; beim
@@ -82,7 +87,7 @@ const MentionPopover = {
     }
 
     panel.querySelector('.mp-apply').addEventListener('click', () => this._apply());
-    panel.querySelector('.mp-cancel').addEventListener('click', () => this.close());
+    panel.querySelector('.mp-cancel').addEventListener('click', () => this._cancel());
     panel.querySelector('.mp-open-page').addEventListener('click', () => this._openFullPage());
     backdrop.addEventListener('click', (e) => {
       if (e.target === backdrop) this._requestCancel();
@@ -99,7 +104,11 @@ const MentionPopover = {
 
     // Neuanlage: Fokus ins erste leere Feld, sonst kein Auto-Fokus (am iPad
     // würde sonst sofort die Tastatur aufgehen, obwohl man nur lesen will).
-    if (isNew) {
+    if (selectName) {
+      const nameInput = panel.querySelector('#mpName');
+      nameInput?.focus();
+      nameInput?.select();
+    } else if (isNew) {
       const empty = [...panel.querySelectorAll('input[type=text], textarea')]
         .find(el => !el.value.trim());
       (empty || panel.querySelector('input, select, textarea'))?.focus();
@@ -111,12 +120,20 @@ const MentionPopover = {
     document.removeEventListener('keydown', this._onKey);
     this._backdrop.remove();
     this._backdrop = this._panel = this._ctx = this._initial = this._onKey = null;
+    this._onApply = this._onCancel = null;
   },
 
   _requestCancel() {
     const dirty = JSON.stringify(this._readFields()) !== this._initial;
     if (dirty && !confirm('Änderungen verwerfen?')) return;
+    this._cancel();
+  },
+
+  // Abbrechen-Button (ohne Rückfrage) bzw. bestätigtes Verwerfen.
+  _cancel() {
+    const onCancel = this._onCancel;
     this.close();
+    onCancel?.();
   },
 
   // Wechsel auf die volle Detailseite des Eintrags — gleicher Ablauf wie der
@@ -299,7 +316,9 @@ const MentionPopover = {
     entry.updatedAt = new Date().toISOString();
     char.notes = data;
     NotesPage._saveAndSync(char);
+    const onApply = this._onApply;
     this.close();
+    onApply?.(entry);
 
     if (App.editMode) {
       // Kein Full-Rerender: der würde offene Formulareingaben (Bericht!)
