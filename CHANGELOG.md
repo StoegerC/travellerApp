@@ -9,6 +9,19 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ---
 
+## [3.63.0] – 2026-12-31
+
+### Hinzugefügt
+- **Journal: Seitenleiste „In diesem Eintrag“** – auf breiten Bildschirmen (ab 1100 px)
+  steht neben dem gelesenen Journal-Eintrag eine Leiste mit allen Personen, Orten und
+  Quests, die im Eintrag erwähnt oder getaggt sind (in der Reihenfolge ihres ersten
+  Auftretens, Personen mit Porträt, darunter Rolle bzw. Status). Antippen öffnet das
+  gewohnte Popover. Die Leiste bleibt beim Scrollen sichtbar und ersetzt dort die
+  Zusammenfassung unter dem Text; auf schmaleren Geräten bleibt alles wie bisher.
+  Gilt für alle Regelsysteme, Daten bleiben unverändert.
+
+---
+
 ## [3.62.0] – 2026-12-31
 
 ### Geändert

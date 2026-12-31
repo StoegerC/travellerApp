@@ -108,6 +108,59 @@ const NotesPage = {
       (_, lvl, date, rest) => `<h${lvl} class="md-h${lvl} md-day"><span class="md-day-date">${date}</span>${rest.trim() ? `<span class="md-day-rest">${rest.trim()}</span>` : ''}</h${lvl}>`);
   },
 
+  // Personen/Orte/Quests eines Journal-Eintrags: per @ erwähnt (in Reihenfolge
+  // des ersten Auftretens) plus getaggt. Inkl. geteilter Kampagnen-Einträge.
+  _sessionRefs(s, data) {
+    const out  = { persons: [], locations: [], quests: [] };
+    const seen = new Set();
+    const add = (type, id) => {
+      const key = `${type}:${id}`;
+      if (!out[type] || seen.has(key)) return;
+      seen.add(key);
+      const e = this._findEntry(type, id, data);
+      if (e && !e._deleted) out[type].push(e);
+    };
+    const PLURAL = { person: 'persons', location: 'locations', quest: 'quests' };
+    for (const m of String(s.content || '').matchAll(new RegExp(Md._MENTION_RE.source, 'g'))) {
+      if (PLURAL[m[2]]) add(PLURAL[m[2]], m[3]);
+    }
+    for (const type of ['persons', 'locations', 'quests']) {
+      (s.tags?.[type] || []).forEach(id => add(type, id));
+    }
+    return out;
+  },
+
+  // Seitenleiste "In diesem Eintrag" (nur auf breiten Screens sichtbar, sonst
+  // übernimmt die Zusammenfassung unter dem Text). Einträge öffnen wie die
+  // Chips das Popover (.link-chip.pop-chip, Handler in attachListeners).
+  _logbookSideHtml(refs) {
+    const e = v => this._esc(v);
+    const item = (type, cls, id, avatar, name, meta) => `
+      <li><button type="button" class="link-chip pop-chip lb-side-item ${cls}" data-tab="${type}" data-id="${e(id)}">
+        <span class="lb-side-avatar">${avatar}</span>
+        <span class="lb-side-text"><span class="lb-side-name">${e(name)}</span>${meta ? `<span class="lb-side-meta">${e(meta)}</span>` : ''}</span>
+      </button></li>`;
+    const section = (label, list, render) => list.length ? `
+      <section class="lb-side-group">
+        <h4 class="lb-side-heading">${label} <span class="lb-side-count">${list.length}</span></h4>
+        <ul class="lb-side-list">${list.map(render).join('')}</ul>
+      </section>` : '';
+    return `<aside class="logbook-side" aria-label="In diesem Eintrag">
+      <div class="lb-side-title">In diesem Eintrag</div>
+      ${section('Personen', refs.persons, p => {
+        const img = this._personImgSrc(p);
+        return item('persons', 'person-link', p.id,
+          img ? `<img src="${e(img)}" alt="">` : Icons.svg('user'),
+          p.name || '(Kein Name)',
+          [p.role, this._statusLabel(p.status)].filter(Boolean).join(' · '));
+      })}
+      ${section('Orte', refs.locations, l => item('locations', 'location-link', l.id, Icons.svg('map-pin'),
+        l.name || '(Kein Name)', this._locStatusLabel(l.status)))}
+      ${section(this._esc(App._label('quests')), refs.quests, q => item('quests', 'quest-link', q.id, Icons.svg('target'),
+        q.title || '(Ohne Titel)', this._questStatusLabel(q.status)))}
+    </aside>`;
+  },
+
   _activeSession(data) {
     return data.sessions.find(s => s.isActive) || null;
   },
@@ -450,8 +503,12 @@ const NotesPage = {
         </div>`;
     } else {
       // ── Leseansicht ──
+      const sideRefs      = this._sessionRefs(s, data);
+      const sideRefsCount = sideRefs.persons.length + sideRefs.locations.length + sideRefs.quests.length;
       html += `
         <div class="session-view logbook">
+          <div class="logbook-layout${sideRefsCount ? ' has-side' : ''}">
+          <div class="logbook-main">
           <header class="logbook-header">
             <div class="logbook-meta">
               ${s.inGameDate ? `<span class="logbook-stamp" title="In-Game-Datum">${this._esc(s.inGameDate)}</span>` : ''}
@@ -481,6 +538,9 @@ const NotesPage = {
                 ${taggedQuests.map(q => `<span class="link-chip pop-chip quest-link" data-tab="quests" data-id="${this._esc(q.id)}">${this._esc(q.title)}</span>`).join('')}
               </div>` : ''}
             </div>` : ''}
+          </div>
+          ${sideRefsCount ? this._logbookSideHtml(sideRefs) : ''}
+          </div>
         </div>`;
     }
 
