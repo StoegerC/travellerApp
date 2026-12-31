@@ -1544,53 +1544,38 @@ const NotesPage = {
       img.addEventListener('click', () => this._openImageLightbox(img.src));
     });
 
-    // Person-Bild Upload (komprimiert auf max 320×320, JPEG 0.75, dann als
-    // echte Datei hochgeladen statt als Base64 im Charakter-JSON eingebettet)
-    document.getElementById('personImgUpload')?.addEventListener('change', e => {
-      const file = e.target.files[0];
-      e.target.value = '';
-      if (!file) return;
-      if (file.size > 4 * 1024 * 1024) { alert('Bild zu groß! Maximum 4 MB'); return; }
-      const reader = new FileReader();
-      reader.onload = ev => {
-        const img = new Image();
-        img.onload = () => {
-          const MAX = 320;
-          const scale = Math.min(1, MAX / Math.max(img.width, img.height));
-          const canvas = document.createElement('canvas');
-          canvas.width  = Math.round(img.width  * scale);
-          canvas.height = Math.round(img.height * scale);
-          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-          canvas.toBlob(async blob => {
-            const char   = App.currentCharacter;
-            // refId ermoeglicht das automatische Wiederherstellen ueber die
-            // Admin-Seite (siehe backend/orphan-scan.js), analog zu
-            // sessionAttachment weiter unten.
-            const result = await FileSync.upload(blob, { ownerType: 'character', ownerId: char.id, field: 'personImage', refId: this._detailId });
-            if (!result.ok) { App.showStatus('Bild-Upload fehlgeschlagen', 'error'); return; }
-            window._personCurrentImage       = null;
-            window._personCurrentImageFileId = result.data.id;
-            const preview = document.getElementById('personImgPreview');
-            if (preview) {
-              preview.innerHTML = `<img src="${this._esc(FileSync.getUrl(result.data.id))}" class="person-img-edit">`;
-              const newImg = preview.querySelector('.person-img-edit');
-              newImg.addEventListener('click', () => this._openImageLightbox(newImg.src));
-            }
-            const rmBtn = document.getElementById('personImgRemove');
-            if (!rmBtn) {
-              const uploadBtn = document.querySelector('.person-img-upload-btn');
-              const btn = document.createElement('button');
-              btn.id = 'personImgRemove';
-              btn.className = 'person-img-remove-btn';
-              btn.textContent = 'Bild entfernen';
-              uploadBtn?.insertAdjacentElement('afterend', btn);
-              btn.addEventListener('click', () => _removePersonImg(preview, btn));
-            }
-          }, 'image/jpeg', 0.75);
-        };
-        img.src = ev.target.result;
-      };
-      reader.readAsDataURL(file);
+    // Person-Bild Upload über den gemeinsamen Baustein (Verkleinern nach
+    // Dateigröße/Pixelzahl, Fortschritt, Fehler im Formular) — vorher fest
+    // auf 320 px verkleinert. Die Datei landet erst mit "Speichern" im
+    // Eintrag (window._personCurrent*), wie bisher.
+    FileSync.attachImageUpload({
+      input:   document.getElementById('personImgUpload'),
+      preview: document.getElementById('personImgPreview'),
+      // refId ermoeglicht das automatische Wiederherstellen ueber die
+      // Admin-Seite (siehe backend/orphan-scan.js).
+      meta:    { ownerType: 'character', ownerId: App.currentCharacter?.id, field: 'personImage', refId: this._detailId },
+      lockEls: [document.getElementById('personImgRemove'), document.getElementById('saveDetailBtn')],
+      // 1 MP: reicht für die Vollbild-Ansicht, und viele Avatare in der
+      // Personenliste bleiben speicherschonend (je ~4 MB statt bis zu 24 MB).
+      maxPixels: 1_000_000,
+      onUploaded: (fileId) => {
+        window._personCurrentImage       = null;
+        window._personCurrentImageFileId = fileId;
+      },
+      renderDone: (fileId, preview) => {
+        preview.innerHTML = `<img src="${this._esc(FileSync.getUrl(fileId))}" class="person-img-edit">`;
+        const newImg = preview.querySelector('.person-img-edit');
+        newImg.addEventListener('click', () => this._openImageLightbox(newImg.src));
+        if (!document.getElementById('personImgRemove')) {
+          const uploadBtn = document.querySelector('.person-img-upload-btn');
+          const btn = document.createElement('button');
+          btn.id = 'personImgRemove';
+          btn.className = 'person-img-remove-btn';
+          btn.textContent = 'Bild entfernen';
+          uploadBtn?.insertAdjacentElement('afterend', btn);
+          btn.addEventListener('click', () => _removePersonImg(preview, btn));
+        }
+      },
     });
 
     const _removePersonImg = (preview, btn) => {

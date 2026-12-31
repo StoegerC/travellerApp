@@ -1253,50 +1253,31 @@ const ShipPage = {
       });
     });
 
-    // Bild hinzufügen (mehrere möglich, Vorbild: MetadataPage-Portrait-Upload
-    // inkl. Verkleinern/Komprimieren vor dem Hochladen)
-    document.getElementById('shipImgUpload')?.addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      e.target.value = '';
-      if (!file) return;
-      if (file.size > 8 * 1024 * 1024) { alert('Bild zu groß! Maximum 8 MB'); return; }
-
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const img = new Image();
-        img.onload = () => {
-          const MAX_W = 600, MAX_H = 450;
-          const scale = Math.min(1, MAX_W / img.width, MAX_H / img.height);
-          const canvas = document.createElement('canvas');
-          canvas.width  = Math.round(img.width  * scale);
-          canvas.height = Math.round(img.height * scale);
-          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-          canvas.toBlob(async blob => {
-            const shipId = this._ship(char)?.id;
-            if (!shipId) return;
-            const result = await FileSync.upload(blob, { ownerType: 'character', ownerId: char.id, field: 'shipImage', refId: shipId });
-            if (!result.ok) { App.showStatus('Bild-Upload fehlgeschlagen', 'error'); return; }
-            // Ship-Objekt ERST NACH dem Upload frisch nachschlagen, nicht die vor
-            // dem "await" gefangene Referenz weiterverwenden: bei Kampagnen-
-            // geteilten Schiffen (isCampaign) ersetzt ein zwischenzeitlich
-            // gelaufener Kampagnen-Poll (App._mergeCampaignShipsBack, alle 15s)
-            // das Objekt in char.ships[] durch ein neu gemergtes - ein Upload,
-            // der laenger als das Poll-Intervall braeuchte (grosse PDFs/Bilder
-            // ueber Tailscale Funnel), wuerde sonst still gegen die verwaiste
-            // alte Kopie schreiben und nie gespeichert werden (Bug: PDF/Bild
-            // kommt beim Server an, taucht aber nie in der Anhangsliste auf).
-            const ship = this._ship(char);
-            if (!ship) return;
-            if (!ship.images) ship.images = [];
-            ship.images.push(result.data.id);
-            ship.imageIndex = ship.images.length - 1;
-            this._saveAndSync(char);
-            App.renderCurrentPage();
-          }, 'image/jpeg', 0.8);
-        };
-        img.src = event.target.result;
-      };
-      reader.readAsDataURL(file);
+    // Bild hinzufügen (mehrere möglich). Verkleinern/Fortschritt/Fehler über
+    // den gemeinsamen Baustein FileSync.attachImageUpload — vorher fest auf
+    // 600 × 450 px verkleinert, was beschriftete Bilder (Deckpläne,
+    // Aufrisse) unlesbar machte.
+    FileSync.attachImageUpload({
+      input:   document.getElementById('shipImgUpload'),
+      preview: document.getElementById('shipImgFrame'),
+      meta:    { ownerType: 'character', ownerId: char.id, field: 'shipImage', refId: this._ship(char)?.id },
+      lockEls: [document.getElementById('shipImgDelete'), document.getElementById('shipImgPrev'), document.getElementById('shipImgNext')],
+      onUploaded: (fileId) => {
+        // Ship-Objekt ERST NACH dem Upload frisch nachschlagen, nicht eine
+        // vorher gefangene Referenz weiterverwenden: bei Kampagnen-geteilten
+        // Schiffen (isCampaign) ersetzt ein zwischenzeitlich gelaufener
+        // Kampagnen-Poll (App._mergeCampaignShipsBack, alle 15s) das Objekt
+        // in char.ships[] durch ein neu gemergtes — sonst schriebe ein
+        // langer Upload still gegen die verwaiste alte Kopie.
+        const c    = App.currentCharacter;
+        const ship = c && this._ship(c);
+        if (!ship) return;
+        if (!ship.images) ship.images = [];
+        ship.images.push(fileId);
+        ship.imageIndex = ship.images.length - 1;
+        this._saveAndSync(c);
+      },
+      renderDone: () => { if (App.currentPage === 'ship') App.renderCurrentPage(); },
     });
 
     // Antippen vergroessert das Schiffsbild (gleiche Lightbox wie bei den

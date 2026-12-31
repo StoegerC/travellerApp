@@ -79,7 +79,12 @@ const FileSync = {
   _MAX_UPLOAD_BYTES:  1024 * 1024,
   _MAX_UPLOAD_PIXELS: 6_000_000,
 
-  async compressImage(file, quality = 0.9) {
+  // maxPixels: Obergrenze je Upload-Stelle. Standard 6 MP für Bilder, die
+  // einzeln groß angezeigt werden (Schiff, Ausrüstung). Bilder, die in
+  // Listen zu vielen gleichzeitig erscheinen (Personen-Avatare), bekommen
+  // eine niedrigere Grenze — der Browser dekodiert jedes angezeigte Bild in
+  // voller Auflösung, auch als kleiner Avatar.
+  async compressImage(file, quality = 0.9, maxPixels = this._MAX_UPLOAD_PIXELS) {
     if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type) && file.type !== '') return file;
     let url;
     try {
@@ -92,10 +97,10 @@ const FileSync = {
       });
       const pixels  = img.naturalWidth * img.naturalHeight;
       const tooBig  = file.size > this._MAX_UPLOAD_BYTES;
-      const tooMany = pixels > this._MAX_UPLOAD_PIXELS;
+      const tooMany = pixels > maxPixels;
       if (!tooBig && !tooMany) return file;
 
-      const scale = tooMany ? Math.sqrt(this._MAX_UPLOAD_PIXELS / pixels) : 1;
+      const scale = tooMany ? Math.sqrt(maxPixels / pixels) : 1;
       const isPng = /png/i.test(file.type);
       // PNG ohne nötige Verkleinerung: neu kodieren bringt praktisch nichts.
       if (isPng && scale === 1) return file;
@@ -124,66 +129,96 @@ const FileSync = {
   },
 
   /**
-   * Bild-Upload mit sichtbarem Ablauf für Detail-Dialoge (User-Wunsch
-   * 31.12.2026: der Upload lief bisher minutenlang unsichtbar). Hängt sich
-   * an ein <input type=file> und zeigt im preview-Container:
+   * Einheitlicher Bild-Upload mit sichtbarem Ablauf (User-Wunsch 31.12.2026:
+   * der Upload lief bisher unsichtbar, und jede Upload-Stelle hatte eigene,
+   * teils sehr harte Verkleinerungs-Grenzen). Hängt sich an ein
+   * <input type=file>; legt sich ÜBER den preview-Container, statt ihn zu
+   * ersetzen (Navigation/Knöpfe darin bleiben intakt):
    *   1. sofort die gewählte Datei (abgedunkelt) + "Wird vorbereitet …"
-   *   2. "Wird hochgeladen … NN %" mit Fortschrittsbalken
-   *   3. nach Erfolg das Server-Bild, "✓ Bild gespeichert" — onUploaded(fileId)
-   *      persistiert sofort, ein "Schließen" verwirft das Bild nicht mehr
-   *   4. bei Fehler: alter Zustand zurück + Fehlermeldung im Dialog
-   * lockEls (z.B. Speichern-Knopf) sind während des Uploads gesperrt.
+   *   2. "Wird hochgeladen … NN %" mit Fortschrittsbalken (compressImage-Regel)
+   *   3. Erfolg: onUploaded(fileId) speichert. Ohne renderDone zeigt der
+   *      Baustein selbst das Server-Bild im preview (Detail-Dialoge); mit
+   *      renderDone(fileId, preview) übernimmt der Aufrufer die Anzeige,
+   *      z.B. per Seiten-Rerender (Schiff, Portrait) oder eigenem Markup.
+   *   4. Fehler: Overlay weg, Grund steht direkt unter der Vorschau.
+   * lockEls (Speichern/Entfernen …) sind während des Uploads gesperrt.
    */
-  attachImageUpload({ input, preview, meta, onUploaded, lockEls = [] }) {
+  _MAX_PICK_BYTES: 30 * 1024 * 1024,
+
+  attachImageUpload({ input, preview, meta, onUploaded, renderDone = null, lockEls = [], maxPixels }) {
     if (!input || !preview) return;
     const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     input.addEventListener('change', async () => {
       const file = input.files[0];
       input.value = '';
       if (!file) return;
-      preview.querySelector('.upl-error')?.remove(); // Meldung eines frueheren Versuchs
-      const before = preview.innerHTML;
+      preview._uplError?.remove(); // Meldung eines frueheren Versuchs
+      preview._uplError = null;
+      const showError = (msg) => {
+        const p = document.createElement('p');
+        p.className = 'upl-error';
+        p.setAttribute('role', 'alert');
+        p.textContent = `Upload fehlgeschlagen: ${msg}`;
+        preview.insertAdjacentElement('afterend', p);
+        preview._uplError = p;
+        App.showStatus('Bild-Upload fehlgeschlagen', 'error');
+      };
+      if (file.size > this._MAX_PICK_BYTES) { showError('Datei größer als 30 MB.'); return; }
+
       const setLock = on => [input, ...lockEls].forEach(el => { if (el) el.disabled = on; });
       const localUrl = URL.createObjectURL(file);
-      preview.innerHTML = `
-        <div class="upl-wrap">
-          <img src="${esc(localUrl)}" class="upl-img is-pending" alt="">
-          <div class="upl-status" role="status">
-            <span class="upl-text">Wird vorbereitet …</span>
-            <span class="upl-bar"><span class="upl-bar-fill"></span></span>
-          </div>
+      // Schmale Vorschau (Personenbild, 100 px) → nur Prozent statt Langtext
+      const compact = preview.clientWidth > 0 && preview.clientWidth < 180;
+      preview.classList.add('upl-host');
+      preview.classList.toggle('upl-host-filled', preview.children.length > 0);
+      const overlay = document.createElement('div');
+      overlay.className = 'upl-overlay';
+      overlay.innerHTML = `
+        <img src="${esc(localUrl)}" class="upl-img is-pending" alt="">
+        <div class="upl-status${compact ? ' is-compact' : ''}" role="status">
+          <span class="upl-text">${compact ? '…' : 'Wird vorbereitet …'}</span>
+          <span class="upl-bar"><span class="upl-bar-fill"></span></span>
         </div>`;
-      const text = preview.querySelector('.upl-text');
-      const fill = preview.querySelector('.upl-bar-fill');
+      preview.appendChild(overlay);
+      const text = overlay.querySelector('.upl-text');
+      const fill = overlay.querySelector('.upl-bar-fill');
+      const cleanup = () => {
+        overlay.remove();
+        preview.classList.remove('upl-host', 'upl-host-filled');
+      };
       setLock(true);
       try {
-        const blob = await this.compressImage(file);
+        const blob = await this.compressImage(file, 0.9, maxPixels || this._MAX_UPLOAD_PIXELS);
         const kb = Math.max(1, Math.round(blob.size / 1024));
         const sizeLabel = kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`;
-        text.textContent = `Wird hochgeladen … 0 % (${sizeLabel})`;
+        const label = pct => compact ? `${pct} %` : `Wird hochgeladen … ${pct} % (${sizeLabel})`;
+        text.textContent = label(0);
         const result = await this.upload(blob, meta, p => {
           const pct = Math.round(p * 100);
-          text.textContent = `Wird hochgeladen … ${pct} % (${sizeLabel})`;
+          text.textContent = label(pct);
           fill.style.width = `${pct}%`;
         });
         if (!result.ok) {
-          preview.innerHTML = before;
-          const reason = result.error === 'Nicht konfiguriert'
+          cleanup();
+          showError(result.error === 'Nicht konfiguriert'
             ? 'Bilder brauchen Cloud-Sync (lokaler Charakter).'
             : (result.status === 401 || result.status === 403) ? 'Anmeldung abgelaufen – bitte neu anmelden.'
             : result.status === 413 ? 'Speicherplatz-Kontingent erschöpft.'
-            : `Bitte erneut versuchen${result.error ? ` (${result.error})` : result.status ? ` (Fehler ${result.status})` : ''}.`;
-          preview.insertAdjacentHTML('beforeend', `<p class="upl-error" role="alert">Upload fehlgeschlagen: ${esc(reason)}</p>`);
-          App.showStatus('Bild-Upload fehlgeschlagen', 'error');
+            : `Bitte erneut versuchen${result.error ? ` (${result.error})` : result.status ? ` (Fehler ${result.status})` : ''}.`);
           return;
         }
         onUploaded?.(result.data.id);
+        cleanup();
+        if (renderDone) { renderDone(result.data.id, preview); return; }
         preview.innerHTML = `
-          <div class="upl-wrap">
+          <div class="upl-overlay upl-done">
             <img src="${esc(this.getUrl(result.data.id))}" class="upl-img" alt="">
             <div class="upl-status is-done" role="status"><span class="upl-text">✓ Bild gespeichert</span></div>
           </div>`;
         setTimeout(() => preview.querySelector('.upl-status.is-done')?.remove(), 2500);
+      } catch (e) {
+        cleanup();
+        showError(e?.message || 'Unbekannter Fehler.');
       } finally {
         URL.revokeObjectURL(localUrl);
         setLock(false);
