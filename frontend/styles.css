@@ -5352,6 +5352,8 @@ label.attachment-upload-btn {
 .pf-chip.pf-friendly.active       { background: #16a34a; border-color: #16a34a; }
 .pf-chip.pf-neutral.active        { background: #6b7280; border-color: #6b7280; }
 .pf-chip.pf-hostile.active        { background: #dc2626; border-color: #dc2626; }
+.pf-chip.pf-fav.active            { background: #d97706; border-color: #d97706; }
+.pf-chip.pf-insession.active      { background: #0d9488; border-color: #0d9488; }
 
 .session-filter-group {
   display: flex;
@@ -9427,3 +9429,7 @@ body.dark-mode .upl-host-filled > .upl-overlay { background-color: #1d2035; }
    keinen Override hat) — Hintergrund bleibt bewusst gleich, damit Suche und
    Leiste nahtlos ineinander übergehen. */
 body.dark-mode .map-sys-chip { border-color: #2c3050; }
+
+/* ===== PERSONEN-FILTER: FAVORITEN / AKTIVE SESSION (DARK MODE) ===== */
+body.dark-mode .pf-chip.pf-fav.active       { background: #b45309; border-color: #b45309; color: #fff; }
+body.dark-mode .pf-chip.pf-insession.active { background: #0f766e; border-color: #0f766e; color: #fff; }
