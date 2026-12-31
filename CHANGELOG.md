@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.59.0] – 2026-12-31
+
 ### Hinzugefügt
 - **Personen: Filter „⭐ Favoriten“ und „● Aktive Session“.** Zwei Schalter über der Personenliste, kombinierbar mit Suche, Beziehung und Ort. „Aktive Session“ zeigt alle Personen, die im aktiven Journal-Eintrag getaggt oder per @ erwähnt sind, und erscheint nur, wenn ein Eintrag aktiv ist. Die Zahlen in Klammern zeigen die Treffer; der Filterzustand bleibt beim Neu-Rendern erhalten.
 
