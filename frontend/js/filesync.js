@@ -61,12 +61,25 @@ const FileSync = {
     });
   },
 
-  // Verkleinert ein Foto vor dem Hochladen (lange Kante max. maxDim px, JPEG).
-  // Ein iPad-Foto (3–8 MB) wird so zu ~100–300 KB — über den langsamen
-  // Tunnel der Unterschied zwischen 20 s und 1–2 s. Kleine Bilder und
-  // Nicht-Fotos (GIF/SVG, Transparenz) bleiben unverändert; schlägt das
+  // Verkleinert ein Bild vor dem Hochladen — aber nur, wenn es sich lohnt
+  // (User-Wunsch 31.12.2026: Bilder mit viel Text sollen scharf bleiben).
+  //
+  // Kriterien:
+  //   - Dateigröße > 1 MB  → Übertragung über den langsamen Tunnel spürbar
+  //   - Pixelanzahl > 6 MP → Arbeitsspeicher beim Anzeigen (Breite × Höhe ×
+  //     4 Byte, unabhängig von der Dateigröße: 6 MP ≈ 24 MB im iPad-Safari)
+  // Bewusst Pixelanzahl statt längster Kante: ein langes, schmales Bild hat
+  // wenige Pixel und bleibt unangetastet. 6 MP liegt knapp über dem
+  // iPad-Pro-Bildschirm (2732 × 2048 ≈ 5,6 MP) — mehr wird nie sichtbar.
+  //
+  // Wenn verkleinert wird: Seitenverhältnis bleibt, Ziel höchstens 6 MP,
+  // PNG bleibt PNG (Text/Screenshots ohne JPEG-Unschärfen), sonst JPEG 90 %.
+  // Das Ergebnis wird nur genommen, wenn es kleiner ist; schlägt das
   // Dekodieren fehl, geht das Original hoch.
-  async compressImage(file, maxDim = 1600, quality = 0.82) {
+  _MAX_UPLOAD_BYTES:  1024 * 1024,
+  _MAX_UPLOAD_PIXELS: 6_000_000,
+
+  async compressImage(file, quality = 0.9) {
     if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type) && file.type !== '') return file;
     let url;
     try {
@@ -77,20 +90,32 @@ const FileSync = {
         i.onerror = rej;
         i.src = url;
       });
-      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
-      if (scale === 1 && file.size < 500 * 1024) return file;
-      // PNG mit möglicher Transparenz nicht verkleinern, wenn sie schon klein
-      // genug ist — JPEG würde den transparenten Hintergrund schwarz machen.
-      if (/png/i.test(file.type) && scale === 1) return file;
+      const pixels  = img.naturalWidth * img.naturalHeight;
+      const tooBig  = file.size > this._MAX_UPLOAD_BYTES;
+      const tooMany = pixels > this._MAX_UPLOAD_PIXELS;
+      if (!tooBig && !tooMany) return file;
+
+      const scale = tooMany ? Math.sqrt(this._MAX_UPLOAD_PIXELS / pixels) : 1;
+      const isPng = /png/i.test(file.type);
+      // PNG ohne nötige Verkleinerung: neu kodieren bringt praktisch nichts.
+      if (isPng && scale === 1) return file;
+
       const canvas = document.createElement('canvas');
-      canvas.width  = Math.round(img.naturalWidth  * scale);
-      canvas.height = Math.round(img.naturalHeight * scale);
+      canvas.width  = Math.max(1, Math.round(img.naturalWidth  * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
       const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (!isPng) {
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', quality));
-      return blob && blob.size < file.size ? blob : file;
+      const blob = await new Promise(res =>
+        isPng ? canvas.toBlob(res, 'image/png') : canvas.toBlob(res, 'image/jpeg', quality));
+      // Pixel-Reduktion immer übernehmen (Speicher), reine Neukodierung nur,
+      // wenn sie die Datei wirklich kleiner macht.
+      if (!blob) return file;
+      return (tooMany || blob.size < file.size) ? blob : file;
     } catch (e) {
       return file;
     } finally {
