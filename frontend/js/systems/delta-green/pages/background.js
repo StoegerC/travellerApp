@@ -195,17 +195,21 @@ const DgBackgroundPage = {
     modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
 
     if (App.editMode) {
-      document.getElementById('msImg')?.addEventListener('change', async e => {
-        const file = e.target.files[0];
-        e.target.value = '';
-        if (!file) return;
-        const result = await FileSync.upload(file, { ownerType: 'character', ownerId: char.id, field: 'motivationImage', refId: row.id });
-        if (!result.ok) { App.showStatus('Bild-Upload fehlgeschlagen', 'error'); return; }
-        // Kein FileSync.remove() fürs alte Bild — gleiche Entscheidung wie
-        // equipment.js: still ersetzen, Aufräumen nur über die Admin-Seite.
-        details.image = null;
-        details.imageFileId = result.data.id;
-        document.getElementById('msImgPreview').innerHTML = `<img src="${this._esc(FileSync.getUrl(details.imageFileId))}">`;
+      // Gleicher sichtbarer Upload-Ablauf wie equipment.js (FileSync.attachImageUpload).
+      FileSync.attachImageUpload({
+        input:   document.getElementById('msImg'),
+        preview: document.getElementById('msImgPreview'),
+        meta:    { ownerType: 'character', ownerId: char.id, field: 'motivationImage', refId: row.id },
+        lockEls: [document.getElementById('msSaveBtn')],
+        onUploaded: (fileId) => {
+          // Kein FileSync.remove() fürs alte Bild — gleiche Entscheidung wie
+          // equipment.js: still ersetzen, Aufräumen nur über die Admin-Seite.
+          details.image = null;
+          details.imageFileId = fileId;
+          row.details = details;
+          row.updatedAt = new Date().toISOString();
+          if (App.currentCharacter === char) Storage.saveCharacter(char);
+        },
       });
 
       document.getElementById('msSaveBtn').addEventListener('click', () => {

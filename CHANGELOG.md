@@ -7,6 +7,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+### Geändert
+- **Bild-Upload in Detail-Dialogen ist jetzt sichtbar und schneller** — beim Bild zu einem Ausrüstungsgegenstand (und den Delta-Green-Details) passierte nach der Dateiauswahl bisher scheinbar nichts („Keine Datei ausgewählt"), während im Hintergrund das Originalfoto (iPad: 3–8 MB) über den Tunnel hochlud. Jetzt: die gewählte Datei erscheint sofort abgedunkelt in der Vorschau, darüber „Wird hochgeladen … NN %" mit Fortschrittsbalken und Dateigröße, danach kurz „✓ Bild gespeichert". Das Foto wird vorher auf max. 1600 px verkleinert (typisch ~200–400 KB statt mehrerer MB). „Speichern" und die Dateiauswahl sind während des Uploads gesperrt. Das Bild wird nach dem Upload sofort gesichert — ein „Schließen" (auch mitten im Upload) verwirft es nicht mehr. Schlägt der Upload fehl, steht der Grund direkt im Dialog (z.B. lokaler Charakter ohne Cloud-Sync, abgelaufene Anmeldung). Gemeinsamer Baustein `FileSync.attachImageUpload()`.
+
 ---
 
 ## [3.54.1] – 2026-12-10
