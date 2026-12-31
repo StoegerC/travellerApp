@@ -3,6 +3,7 @@ const CACHE = 'traveller-v3.58.0';
 const ASSETS = [
   './',
   './index.html',
+  './map-frame.html',
   './styles.css',
   './manifest.json',
   './icons/icon-192.png',

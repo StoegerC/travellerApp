@@ -11,7 +11,15 @@ const KartePage = {
   // (die Position nach eigenem Verschieben im iframe kennen wir nicht:
   // fremde Seite, Travellermap meldet sie nicht).
   _lastNav:          { sector: 'Spinward Marches', hex: '1910', scale: 32 },
-  _appliedOverlay:   null,   // or=-String des aktuell geladenen iframes
+  _appliedOverlay:   null,   // or=-String des aktuell geladenen iframes (Ersatzmodus)
+  // Kartenmodus: 'native' = eigene Kartenseite (map-frame.html, exakte Hexe,
+  // Overlay ohne Neuladen), 'fallback' = eingebettete Travellermap-Seite mit
+  // URL-Overlay. Fällt nur zurück, wenn die eigene Seite scheitert.
+  _mapMode:          'native',
+  _frameReady:       false,
+  _frameTimer:       null,
+  _fallbackReason:   null,   // 'incompatible' | 'network' | 'timeout'
+  _messageHandler:   null,
   _coordCache:       {},     // "Sektor|Hex" → {sx, sy} für Orte ohne gespeicherte Sektor-Koordinaten
   _OVERLAY_KEY:      'traveller_map_overlay',
 
@@ -83,10 +91,9 @@ const KartePage = {
       }
     } else if (!iframe.src || iframe.src === 'about:blank') {
       this._navigate(this._lastNav);
-    } else if (this._overlayParam() !== this._appliedOverlay) {
-      // Orte/Quests haben sich seit dem letzten Laden geändert (oder das
-      // Overlay wurde umgeschaltet) → mit frischem Overlay neu laden.
-      this._navigate(this._lastNav);
+    } else {
+      // Orte/Quests können sich seit dem letzten Besuch geändert haben.
+      this._applyOverlay();
     }
     this._resolveMissingCoords();
 
@@ -212,6 +219,10 @@ const KartePage = {
 
   // ── Overlay: Orte & offene Quests ────────────────────────────────────────
   //
+  // Normalfall: eigene Kartenseite (map-frame.html) mit Travellermaps
+  // Kartenbibliothek — exakte Hexe, Overlay per Nachricht ohne Neuladen.
+  // Alles Folgende beschreibt den ERSATZMODUS (eingebettete Travellermap-Seite),
+  // der nur greift, wenn die eigene Kartenseite scheitert:
   // Travellermap ist eine fremde Seite im iframe — hineinzeichnen kann die
   // App nicht. Die Karte nimmt aber Rechteck-Overlays per URL entgegen
   // (or=x!y!w!h!farbe~…, Karten-Koordinaten, siehe travellermap.com/doc/api).
@@ -403,11 +414,84 @@ const KartePage = {
     const iframe = document.getElementById('travellerMapFrame');
     if (!iframe || !sector) return;
     this._lastNav = { sector, hex: hex || null, scale: scale || 32 };
+    if (this._mapMode === 'native') {
+      if (!this._frameLoaded(iframe)) { this._loadNativeFrame(iframe); return; } // navigiert nach "ready"
+      if (this._frameReady) this._postToFrame({ cmd: 'navigate', ...this._lastNav });
+      return;
+    }
     let url = this._mapUrl(this._lastNav);
     const oc = this._overlayParam();
     if (oc) url += `&${oc}`;
     this._appliedOverlay = oc;
+    iframe.removeAttribute('sandbox');
     iframe.src = url;
+  },
+
+  // Overlay nach Daten-/Schalteränderung auffrischen: eigene Kartenseite
+  // bekommt die Systeme per Nachricht (Position bleibt), im Ersatzmodus muss
+  // die Travellermap-Seite mit neuer URL neu laden.
+  _applyOverlay() {
+    if (this._mapMode === 'native') {
+      if (this._frameReady) this._postToFrame({ cmd: 'overlay', systems: this._nativeOverlaySystems() });
+    } else if (this._overlayParam() !== this._appliedOverlay) {
+      this._navigate(this._lastNav);
+    }
+  },
+
+  _nativeOverlaySystems() {
+    if (!this._overlayOn()) return [];
+    return this._overlaySystems().filter(s => s.pos)
+      .map(s => ({ x: s.pos.x, y: s.pos.y, visited: s.visited, quest: s.quests.length > 0 }));
+  },
+
+  _frameLoaded(iframe) {
+    return !!iframe.src && iframe.src !== 'about:blank';
+  },
+
+  _postToFrame(msg) {
+    document.getElementById('travellerMapFrame')?.contentWindow?.postMessage(msg, '*');
+  },
+
+  _loadNativeFrame(iframe) {
+    this._frameReady = false;
+    if (!this._messageHandler) {
+      this._messageHandler = e => this._onFrameMessage(e);
+      window.addEventListener('message', this._messageHandler);
+    }
+    // Eigener, undurchsichtiger Ursprung: fremder Code ohne Zugriff auf App-Daten.
+    iframe.setAttribute('sandbox', 'allow-scripts');
+    iframe.src = `map-frame.html?v=${encodeURIComponent(typeof APP_VERSION !== 'undefined' ? APP_VERSION : '')}`;
+    clearTimeout(this._frameTimer);
+    this._frameTimer = setTimeout(() => {
+      if (!this._frameReady && this._mapMode === 'native') this._switchToFallback('timeout', 'Keine Antwort der Kartenseite');
+    }, 20000);
+  },
+
+  _onFrameMessage(e) {
+    const iframe = document.getElementById('travellerMapFrame');
+    if (!iframe || e.source !== iframe.contentWindow) return;
+    const d = e.data || {};
+    if (d.source !== 'tm-frame' || this._mapMode !== 'native') return;
+    if (d.type === 'ready') {
+      clearTimeout(this._frameTimer);
+      this._frameReady = true;
+      this._postToFrame({ cmd: 'navigate', ...this._lastNav });
+      this._postToFrame({ cmd: 'overlay', systems: this._nativeOverlaySystems() });
+    } else if (d.type === 'error') {
+      clearTimeout(this._frameTimer);
+      this._switchToFallback(d.kind, d.message);
+    } else if (d.type === 'navError') {
+      console.warn('Karte: Position nicht gefunden', this._lastNav, d.message);
+    }
+  },
+
+  _switchToFallback(reason, message) {
+    console.warn(`Karte: Ersatzmodus (${reason})`, message || '');
+    this._mapMode = 'fallback';
+    this._fallbackReason = reason;
+    this._frameReady = false;
+    this._navigate(this._lastNav);
+    if (App.currentPage === 'karte') this._refreshOverlayBar();
   },
 
   // Orte, die per Sternenkarte angelegt wurden, haben evtl. nur Sektorname +
@@ -432,14 +516,15 @@ const KartePage = {
     }
     if (found && App.currentPage === 'karte') {
       this._refreshOverlayBar();
-      if (this._overlayParam() !== this._appliedOverlay) this._navigate(this._lastNav);
+      this._applyOverlay();
     }
   },
 
   _overlayBarHtml() {
     const systems = this._overlaySystems();
     const on = this._overlayOn();
-    const ov = on ? this._overlayData() : null;
+    // Nur im Ersatzmodus begrenzt die URL-Länge die Zahl der Markierungen.
+    const ov = on && this._mapMode === 'fallback' ? this._overlayData() : null;
     const chips = systems.map(sys => `
       <button type="button" class="map-sys-chip${sys.visited ? ' is-visited' : ''}" data-sys="${this._esc(sys.key)}"
               title="${this._esc(`${sys.sector} ${sys.hex}`)}">
@@ -455,7 +540,12 @@ const KartePage = {
         <span class="map-legend-item"><span class="map-sys-dot is-quest"></span>Offene ${this._esc(App._label('quests'))}</span>
       </span>
       <div class="map-sys-list">${chips || `<span class="map-sys-empty">Noch keine Orte mit Kartenverknüpfung</span>`}</div>
-      ${ov.shown < ov.total ? `<span class="map-ov-hint">${ov.total - ov.shown} weiter entfernte Systeme sind nicht markiert – zum Anzeigen oben antippen.</span>` : ''}` : ''}
+      ${ov && ov.shown < ov.total ? `<span class="map-ov-hint">${ov.total - ov.shown} weiter entfernte Systeme sind nicht markiert – zum Anzeigen oben antippen.</span>` : ''}` : ''}
+      ${this._fallbackReason === 'incompatible' ? `<div class="map-ov-warn" role="status">
+        ⚠️ <strong>Karte im Ersatzmodus – App-Update nötig.</strong>
+        Travellermap hat seine Kartenbibliothek geändert, die App kann sie nicht mehr direkt nutzen.
+        Die Karte funktioniert weiter, Markierungen werden aber nur vereinfacht (gestuft, begrenzte Anzahl) gezeigt.
+      </div>` : ''}
     </div>`;
   },
 
@@ -471,7 +561,7 @@ const KartePage = {
     document.getElementById('mapOverlayToggle')?.addEventListener('click', () => {
       localStorage.setItem(this._OVERLAY_KEY, this._overlayOn() ? '0' : '1');
       this._refreshOverlayBar();
-      this._navigate(this._lastNav);
+      this._applyOverlay();
     });
     document.querySelectorAll('.map-sys-chip').forEach(chip => {
       chip.addEventListener('click', () => {
