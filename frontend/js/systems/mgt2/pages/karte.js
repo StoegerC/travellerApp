@@ -11,7 +11,7 @@ const KartePage = {
   // (die Position nach eigenem Verschieben im iframe kennen wir nicht:
   // fremde Seite, Travellermap meldet sie nicht).
   _lastNav:          { sector: 'Spinward Marches', hex: '1910', scale: 32 },
-  _appliedOverlay:   null,   // oc=-String des aktuell geladenen iframes
+  _appliedOverlay:   null,   // or=-String des aktuell geladenen iframes
   _coordCache:       {},     // "Sektor|Hex" → {sx, sy} für Orte ohne gespeicherte Sektor-Koordinaten
   _OVERLAY_KEY:      'traveller_map_overlay',
 
@@ -213,11 +213,14 @@ const KartePage = {
   // ── Overlay: Orte & offene Quests ────────────────────────────────────────
   //
   // Travellermap ist eine fremde Seite im iframe — hineinzeichnen kann die
-  // App nicht. Die Karte nimmt aber Kreis-Overlays per URL entgegen
-  // (oc=x!y!r!farbe~…, Karten-Koordinaten, siehe travellermap.com/doc/api).
-  // Pro eingetragenem Ort ein Kreis (grün = besucht, blau = bekannt/Gerücht),
-  // Systeme mit offenen Quests zusätzlich ein kleiner oranger Punkt über
-  // der Welt. Beschriftungen kann Travellermap nicht — Namen und Quests stehen
+  // App nicht. Die Karte nimmt aber Rechteck-Overlays per URL entgegen
+  // (or=x!y!w!h!farbe~…, Karten-Koordinaten, siehe travellermap.com/doc/api).
+  // Pro eingetragenem System ein halbtransparent gefülltes Hex (grün =
+  // besucht, blau = bekannt/Gerücht), Systeme mit offenen Quests zusätzlich
+  // ein oranger Hex-Rahmen. Die Hexe sind aus Streifen zusammengesetzt; weil
+  // Travellermap lange URLs ablehnt, kommen die Systeme nach Nähe zur
+  // angesteuerten Position dran, bis das Budget voll ist.
+  // Beschriftungen kann Travellermap nicht — Namen und Quests stehen
   // deshalb in der Leiste über der Karte bzw. im Infofeld darunter.
   // Nachteil: Overlay ändern = iframe neu laden (springt zur letzten
   // angesteuerten Position zurück).
@@ -284,26 +287,123 @@ const KartePage = {
       (b.quests.length - a.quests.length) || (Number(b.visited) - Number(a.visited)) || a.name.localeCompare(b.name, 'de'));
   },
 
-  _overlayParam() {
-    if (!this._overlayOn()) return '';
-    const f = n => n.toFixed(3);
-    const parts = [];
-    for (const sys of this._overlaySystems()) {
-      if (!sys.pos) continue;
-      parts.push(`${f(sys.pos.x)}!${f(sys.pos.y)}!0.42!${sys.visited ? '%2300c853' : '%232979ff'}`);
-      // Quest-Punkt senkrecht über der Welt: bleibt im eigenen Hex (halbe
-      // Hex-Höhe = 0,5), diagonal versetzt ragte er ins Nachbarsystem.
-      if (sys.quests.length) parts.push(`${f(sys.pos.x)}!${f(sys.pos.y + 0.3)}!0.22!%23ff6d00`);
+  // Travellermap kann im Overlay nur Kreise und Rechtecke zeichnen. Ein
+  // Hex wird deshalb aus senkrechten Streifen zusammengesetzt (flache
+  // Ober-/Unterkante, Höhe 1 Parsec). Rechtecke: x!y!w!h!farbe, wobei y die
+  // OBERKANTE ist (Map-Y zeigt nach oben, das Rechteck wächst nach unten).
+  _HEX_R: 1 / Math.sqrt(3),        // Eckradius eines Hex mit Höhe 1
+  // Kurze #RGBA-Farben sparen URL-Länge.
+  _OV_FILL_VISITED: '%230c56', // grün, ~40 % deckend
+  _OV_FILL_KNOWN:   '%2327f7', // blau, ~47 % deckend
+  _OV_QUEST:        '%23f60',  // orange, voll deckend
+  // Travellermap lehnt URLs ab etwa 2 KB ab (HTTP 404; gemessen: 1940
+  // Zeichen gehen, 2120 nicht). Gilt für die gesamte URL.
+  _OV_MAX_URL: 1980,
+
+  _hexHalfHeight(d) {
+    const R = this._HEX_R;
+    return Math.min(0.5, (R - Math.abs(d)) / R);
+  },
+
+  _ovRect(x, y, w, h, color) {
+    const f = n => String(+n.toFixed(2));
+    return `${f(x)}!${f(y)}!${f(w)}!${f(h)}!${color}`;
+  },
+
+  // Gefülltes Hex: Mittelteil + je n Streifen pro Seite.
+  _hexFillRects(cx, cy, color, n = 3) {
+    const R = this._HEX_R, w = (R / 2) / n;
+    const out = [this._ovRect(cx - R / 2, cy + 0.5, R, 1, color)];
+    for (let i = 0; i < n; i++) {
+      const h = this._hexHalfHeight(R / 2 + (i + 0.5) * w);
+      out.push(this._ovRect(cx + R / 2 + i * w, cy + h, w, 2 * h, color));
+      out.push(this._ovRect(cx - R / 2 - (i + 1) * w, cy + h, w, 2 * h, color));
     }
-    return parts.length ? `oc=${parts.join('~')}` : '';
+    return out;
+  },
+
+  // Hex-Rahmen der Stärke t: Ober-/Unterkante + Stufen an den Schrägen.
+  _hexRingRects(cx, cy, color, n = 4, t = 0.08) {
+    const R = this._HEX_R, w = (R / 2) / n;
+    const out = [
+      this._ovRect(cx - R / 2, cy + 0.5, R, t, color),
+      this._ovRect(cx - R / 2, cy - 0.5 + t, R, t, color),
+    ];
+    for (let i = 0; i < n; i++) {
+      const d0 = R / 2 + i * w;
+      const hOut = this._hexHalfHeight(d0);
+      const hIn  = Math.max(0, this._hexHalfHeight(d0 + w) - t * 1.15);
+      for (const x of [cx + d0, cx - d0 - w]) {
+        if (hIn <= 0) { out.push(this._ovRect(x, cy + hOut, w, 2 * hOut, color)); continue; }
+        out.push(this._ovRect(x, cy + hOut, w, hOut - hIn, color));
+        out.push(this._ovRect(x, cy - hIn, w, hOut - hIn, color));
+      }
+    }
+    return out;
+  },
+
+  // Kartenposition, um die herum die Markierungen priorisiert werden: das
+  // zuletzt angesteuerte Hex, sofern dessen Sektor-Koordinaten bekannt sind.
+  _navCenter(systems) {
+    const nav = this._lastNav || {};
+    const sameSector = systems.find(s => s.pos && s.sector === nav.sector);
+    let c = null;
+    if (sameSector) {
+      const loc = sameSector.locations.find(l => this._sectorCoords(l));
+      c = loc && this._sectorCoords(loc);
+    }
+    c = c || this._coordCache[`${nav.sector}|${nav.hex || '1620'}`] || null;
+    return c ? this._mapXY(c.sx, c.sy, nav.hex || '1620') : null;
+  },
+
+  // Ergebnis: { param, shown, total } — param ist der or=-Parameter.
+  _overlayData() {
+    if (!this._overlayOn()) return { param: '', shown: 0, total: 0 };
+    const systems = this._overlaySystems().filter(s => s.pos);
+    const base = this._mapUrl(this._lastNav).length;
+    const center = this._navCenter(systems);
+    if (center) {
+      const dist = s => Math.hypot(s.pos.x - center.x, s.pos.y - center.y);
+      systems.sort((a, b) => dist(a) - dist(b));
+    }
+    // Erst feine Stufung versuchen; passt nicht alles in die URL, eine
+    // gröbere (weniger Rechtecke pro Hex). Ferne Systeme fallen weg, wenn auch
+    // die nicht reicht. Noch gröbere Rahmen sähen nur noch eckig aus.
+    let best = null;
+    for (const [fillN, ringN] of [[3, 4], [2, 3]]) {
+      const parts = [];
+      let len = base + 4, shown = 0; // "&or="
+      for (const sys of systems) {
+        const rects = this._hexFillRects(sys.pos.x, sys.pos.y, sys.visited ? this._OV_FILL_VISITED : this._OV_FILL_KNOWN, fillN);
+        if (sys.quests.length) rects.push(...this._hexRingRects(sys.pos.x, sys.pos.y, this._OV_QUEST, ringN));
+        const add = rects.join('~');
+        if (len + add.length + 1 > this._OV_MAX_URL) continue; // evtl. passt ein kleineres
+        parts.push(add);
+        len += add.length + 1;
+        shown++;
+      }
+      const res = { param: parts.length ? `or=${parts.join('~')}` : '', shown, total: systems.length };
+      if (!best || res.shown > best.shown) best = res; // gleichstand → feinere Stufe behalten
+      if (shown === systems.length) break;
+    }
+    return best;
+  },
+
+  _overlayParam() {
+    return this._overlayData().param;
+  },
+
+  _mapUrl({ sector, hex, scale }) {
+    let url = `https://travellermap.com/?sector=${encodeURIComponent(sector || '')}&scale=${scale || 32}&style=poster&options=87046`;
+    if (hex) url += `&hex=${encodeURIComponent(hex)}`;
+    return url;
   },
 
   _navigate({ sector, hex, scale }) {
     const iframe = document.getElementById('travellerMapFrame');
     if (!iframe || !sector) return;
     this._lastNav = { sector, hex: hex || null, scale: scale || 32 };
-    let url = `https://travellermap.com/?sector=${encodeURIComponent(sector)}&scale=${this._lastNav.scale}&style=poster&options=87046`;
-    if (hex) url += `&hex=${encodeURIComponent(hex)}`;
+    let url = this._mapUrl(this._lastNav);
     const oc = this._overlayParam();
     if (oc) url += `&${oc}`;
     this._appliedOverlay = oc;
@@ -328,7 +428,7 @@ const KartePage = {
         const j = await res.json();
         const sx = j.sx ?? j.Sx ?? j.SX, sy = j.sy ?? j.Sy ?? j.SY;
         if (Number.isFinite(sx) && Number.isFinite(sy)) { this._coordCache[key] = { sx, sy }; found = true; }
-      } catch { /* offline: Ort bleibt ohne Kreis, steht aber in der Liste */ }
+      } catch { /* offline: Ort bleibt ohne Markierung, steht aber in der Liste */ }
     }
     if (found && App.currentPage === 'karte') {
       this._refreshOverlayBar();
@@ -339,6 +439,7 @@ const KartePage = {
   _overlayBarHtml() {
     const systems = this._overlaySystems();
     const on = this._overlayOn();
+    const ov = on ? this._overlayData() : null;
     const chips = systems.map(sys => `
       <button type="button" class="map-sys-chip${sys.visited ? ' is-visited' : ''}" data-sys="${this._esc(sys.key)}"
               title="${this._esc(`${sys.sector} ${sys.hex}`)}">
@@ -353,7 +454,8 @@ const KartePage = {
         <span class="map-legend-item"><span class="map-sys-dot"></span>Eingetragen</span>
         <span class="map-legend-item"><span class="map-sys-dot is-quest"></span>Offene ${this._esc(App._label('quests'))}</span>
       </span>
-      <div class="map-sys-list">${chips || `<span class="map-sys-empty">Noch keine Orte mit Kartenverknüpfung</span>`}</div>` : ''}
+      <div class="map-sys-list">${chips || `<span class="map-sys-empty">Noch keine Orte mit Kartenverknüpfung</span>`}</div>
+      ${ov.shown < ov.total ? `<span class="map-ov-hint">${ov.total - ov.shown} weiter entfernte Systeme sind nicht markiert – zum Anzeigen oben antippen.</span>` : ''}` : ''}
     </div>`;
   },
 

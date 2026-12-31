@@ -9345,16 +9345,31 @@ body.dark-mode .upl-host-filled > .upl-overlay { background-color: #1d2035; }
 .map-overlay-toggle.is-on { background: #667eea; border-color: #667eea; color: #fff; }
 .map-legend { display: flex; gap: 10px; flex-wrap: wrap; }
 .map-legend-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+/* Hex wie auf der Karte (flache Ober-/Unterkante) */
 .map-sys-dot {
+  position: relative;
   display: inline-block;
-  width: 10px; height: 10px;
-  border-radius: 50%;
+  width: 12px; height: 10px;
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
   background: #2979ff;
   flex-shrink: 0;
 }
 .map-sys-dot.is-visited,
 .map-sys-chip.is-visited .map-sys-dot { background: #00c853; }
-.map-sys-dot.is-quest { background: #ff9100; width: 7px; height: 7px; }
+/* Quest-Rahmen: oranges Hex mit eingesetztem Hex in Leistenfarbe */
+.map-sys-dot.is-quest { background: #ff6d00; }
+.map-sys-dot.is-quest::after {
+  content: '';
+  position: absolute;
+  inset: 2px 2.5px;
+  clip-path: inherit;
+  background: #1a1a2e;
+}
+.map-ov-hint {
+  flex-basis: 100%;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 11px;
+}
 .map-sys-list {
   flex-basis: 100%;
   display: flex;

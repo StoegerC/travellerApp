@@ -9,6 +9,13 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ---
 
+## [3.58.0] – 2026-12-31
+
+### Geändert
+- **Karte: Overlay mit Hexfeldern statt Kreisen.** Eingetragene Systeme werden als halbtransparent gefülltes Hex markiert (grün = besucht, blau = bekannt/Gerücht), Systeme mit offenen Quests bekommen zusätzlich einen orangen Hex-Rahmen. Legende und System-Chips zeigen dieselben Hex-Symbole. Weil Travellermap Overlay-URLs nur bis etwa 2 KB annimmt und Hexe aus Streifen zusammengesetzt werden, kommen bei vielen Systemen die nächstgelegenen zuerst dran (bei Bedarf mit gröberer Stufung); die Leiste weist auf nicht markierte, weiter entfernte Systeme hin.
+
+---
+
 ## [3.57.0] – 2026-12-31
 
 ### Geändert
