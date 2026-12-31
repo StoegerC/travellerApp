@@ -9,6 +9,14 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ---
 
+## [3.62.0] – 2026-12-31
+
+### Geändert
+- **Journal: Logbuch-Ansicht für alle Regelsysteme.** Die mit 3.61.0 eingeführte Leseansicht (Hierarchie, Datums-Stempel, Tagestrenner, Tag-Icons, Linien-Icons in den Tabs, Schalter „Aktive Session") gilt jetzt auch für Delta Green und Universal.
+- **Personen: Porträts kleiner, mit Zoom.** Standard sind 4 Porträts pro Zeile (Smartphone: 3), statt bisher 3. Mit „−" und „+" neben der Sortierung lässt sich die Größe zwischen 2 und 8 pro Zeile einstellen (Smartphone bis 5); die Wahl wird pro Gerät gespeichert. Kleine Karten zeigen nur noch den Namen, Rolle und Badges werden ausgeblendet.
+
+---
+
 ## [3.61.0] – 2026-12-31
 
 ### Geändert

@@ -17,6 +17,9 @@ const NotesPage = {
   _questFilterVal:  'active',
   _personFavOnly:   false,   // Personen-Filter „Nur Favoriten“
   _personActiveOnly: false,  // Personen-Filter „Nur aktive Session“
+  _PCARD_COLS_KEY:   'traveller_person_cols', // Porträts pro Zeile (pro Gerät)
+  _PCARD_COLS_MIN:   2,
+  _PCARD_COLS_MAX:   8,      // Smartphone: höchstens 5 (siehe _personColsMax)
 
   // Wie in Metadata._portraitSrc: bevorzugt die hochgeladene Datei, faellt auf
   // ein altes eingebettetes Base64-Bild zurueck (Altbestand bleibt sichtbar).
@@ -97,13 +100,6 @@ const NotesPage = {
       .map(e => ({ ...e, _fromCampaign: true }));
   },
 
-  // Logbuch-Design der Journal-Ansicht (Stempel, Tagestrenner, Linien-Icons).
-  // Nur für Traveller — Standing-Regel: Layout-Wünsche gelten bis auf
-  // Widerruf nur für das Traveller-System.
-  _logbook() {
-    return App._system()?.id === 'traveller';
-  },
-
   // Überschriften, die mit einem imperialen Datum beginnen ("1106-227 auf
   // Oghma"), werden zu Tagestrennern. Nur Darstellung — der gespeicherte
   // Markdown-Text bleibt unverändert.
@@ -114,6 +110,17 @@ const NotesPage = {
 
   _activeSession(data) {
     return data.sessions.find(s => s.isActive) || null;
+  },
+
+  // Porträts pro Zeile: gespeicherter Wert, sonst 4 (Smartphone: 3).
+  _personColsMax() {
+    return window.innerWidth < 640 ? 5 : this._PCARD_COLS_MAX;
+  },
+
+  _personCols() {
+    const saved = parseInt(localStorage.getItem(this._PCARD_COLS_KEY), 10);
+    if (saved >= this._PCARD_COLS_MIN) return Math.min(saved, this._personColsMax());
+    return window.innerWidth < 640 ? 3 : 4;
   },
 
   // IDs aller Personen, die in einer Session getaggt oder im Text erwähnt sind.
@@ -224,15 +231,14 @@ const NotesPage = {
   },
 
   _subTabs(data) {
-    const lb = this._logbook();
-    const ic = (name, emoji) => lb ? Icons.svg(name, 'subtab-icon') : emoji;
+    const ic = name => Icons.svg(name, 'subtab-icon');
     const tabs = [
-      { id: 'sessions',  label: `${ic('scroll-text', '📜')} Journal`,  count: data.sessions.length  },
-      { id: 'persons',   label: `${ic('users', '👥')} Personen`, count: data.persons.length   },
-      { id: 'locations', label: `${ic('map-pin', '🌍')} Orte`,     count: data.locations.length },
-      { id: 'quests',    label: `${ic('target', '⚔️')} ${this._esc(App._label('quests'))}`,   count: data.quests.length    },
+      { id: 'sessions',  label: `${ic('scroll-text')} Journal`,  count: data.sessions.length  },
+      { id: 'persons',   label: `${ic('users')} Personen`, count: data.persons.length   },
+      { id: 'locations', label: `${ic('map-pin')} Orte`,     count: data.locations.length },
+      { id: 'quests',    label: `${ic('target')} ${this._esc(App._label('quests'))}`,   count: data.quests.length    },
     ];
-    let html = `<div class="notes-subtabs${lb ? ' notes-subtabs--icons' : ''}">`;
+    let html = '<div class="notes-subtabs notes-subtabs--icons">';
     tabs.forEach(t => {
       const active = this._activeTab === t.id ? ' active' : '';
       html += `<button class="notes-subtab-btn${active}" data-tab="${this._esc(t.id)}">
@@ -356,14 +362,11 @@ const NotesPage = {
     let html = `<div class="notes-detail">
       <div class="notes-detail-header">
         <button class="btn-back" id="backBtn">← Zurück</button>
-        ${!isNew && this._logbook() ? `<button type="button" class="session-active-switch${s.isActive ? ' is-on' : ''}" id="setActiveSessionBtn"
+        ${!isNew ? `<button type="button" class="session-active-switch${s.isActive ? ' is-on' : ''}" id="setActiveSessionBtn"
                  data-id="${this._esc(s.id)}" role="switch" aria-checked="${!!s.isActive}"
                  title="Die aktive Session bekommt neue Einträge, Tags und das In-Game-Datum vorbelegt">
           <span class="sas-track" aria-hidden="true"><span class="sas-knob"></span></span>
           <span class="sas-label">Aktive Session</span>
-        </button>` : ''}
-        ${!isNew && !this._logbook() ? `<button class="btn-session-active${s.isActive ? ' is-active' : ''}" id="setActiveSessionBtn" data-id="${this._esc(s.id)}">
-          ${s.isActive ? '● Aktiv' : 'Aktiv schalten'}
         </button>` : ''}
         ${!isNew && App.editMode ? `<button class="btn-danger btn-icon" id="deleteItemBtn" data-id="${this._esc(s.id)}">🗑</button>` : ''}
       </div>`;
@@ -448,8 +451,7 @@ const NotesPage = {
     } else {
       // ── Leseansicht ──
       html += `
-        <div class="session-view${this._logbook() ? ' logbook' : ''}">
-          ${this._logbook() ? `
+        <div class="session-view logbook">
           <header class="logbook-header">
             <div class="logbook-meta">
               ${s.inGameDate ? `<span class="logbook-stamp" title="In-Game-Datum">${this._esc(s.inGameDate)}</span>` : ''}
@@ -457,15 +459,8 @@ const NotesPage = {
               ${s.sessionDate ? `<span class="logbook-realdate" title="Spieltermin">Spieltermin ${this._esc(s.sessionDate)}</span>` : ''}
             </div>
             <h3 class="logbook-title">${this._esc(s.title || 'Ohne Titel')}</h3>
-          </header>` : `
-          <div class="session-view-header">
-            <h3>${this._esc(s.title || 'Ohne Titel')}</h3>
-            <div class="session-view-dates">
-              ${s.sessionDate ? `<span>📅 ${this._esc(s.sessionDate)}</span>` : ''}
-              ${s.inGameDate  ? `<span>🗓 ${this._esc(s.inGameDate)}</span>` : ''}
-            </div>
-          </div>`}
-          <div class="md-content">${s.content ? (this._logbook() ? this._logbookDays(Md.render(s.content)) : Md.render(s.content)) : '<em>Kein Inhalt</em>'}</div>
+          </header>
+          <div class="md-content">${s.content ? this._logbookDays(Md.render(s.content)) : '<em>Kein Inhalt</em>'}</div>
           ${s.attachments?.length ? `
             <div class="attachment-list">
               ${s.attachments.map(a => `
@@ -531,13 +526,19 @@ const NotesPage = {
                   title="${this._esc(activeSess.title || 'Aktive Session')}">● Aktive Session (${activeIds.size})</button>` : ''}
         </div>
         ${this._sortChips('persons', [{ value: 'name', label: 'Name' }, { value: 'createdAt', label: 'Erstellungsdatum' }])}
+        <div class="pcard-zoom" role="group" aria-label="Porträtgröße">
+          <button type="button" class="pcard-zoom-btn" id="personZoomOut" aria-label="Kleinere Porträts" title="Kleiner (mehr pro Zeile)"
+                  ${this._personCols() >= this._personColsMax() ? 'disabled' : ''}>−</button>
+          <button type="button" class="pcard-zoom-btn" id="personZoomIn" aria-label="Größere Porträts" title="Größer (weniger pro Zeile)"
+                  ${this._personCols() <= this._PCARD_COLS_MIN ? 'disabled' : ''}>+</button>
+        </div>
       </div>
     </div>`;
 
     if (data.persons.length === 0 && this._extEntries('persons').length === 0) {
       html += '<p class="notes-empty">Noch keine Personen eingetragen.</p>';
     } else {
-      html += '<div class="person-card-grid" id="personList">';
+      html += `<div class="person-card-grid cols-${this._personCols()}" id="personList">`;
       this._sortedList(data.persons, 'persons').forEach(p => {
         const sessCount = data.sessions.filter(s => s.tags?.persons?.includes(p.id)).length;
         const personLocs = (p.locationIds || []).map(lid => data.locations.find(l => l.id === lid)).filter(Boolean);
@@ -579,7 +580,7 @@ const NotesPage = {
       html += '<p class="notes-empty" id="personFilterEmpty" hidden>Keine Personen für diesen Filter.</p>';
       const extPersons = this._extEntries('persons');
       if (extPersons.length) {
-        html += `<div class="camp-ext-section"><span class="camp-ext-label">🏕 Von Mitspielern</span><div class="person-card-grid">`;
+        html += `<div class="camp-ext-section"><span class="camp-ext-label">🏕 Von Mitspielern</span><div class="person-card-grid cols-${this._personCols()}">`;
         extPersons.forEach(p => {
           html += `<div class="camp-ext-entry pcard-ext person-card notes-list-item" data-id="${this._esc(p.id)}">
             <span class="pcard-name">${this._esc(p.name || '(Kein Name)')}</span>
@@ -2018,6 +2019,21 @@ const NotesPage = {
       btn.setAttribute('aria-pressed', String(this[key]));
       applyFilter();
     });
+    // Zoom: Spaltenzahl ändern, ohne neu zu rendern (Suche/Filter bleiben).
+    const zoomIn  = document.getElementById('personZoomIn');
+    const zoomOut = document.getElementById('personZoomOut');
+    const setCols = (cols) => {
+      cols = Math.max(this._PCARD_COLS_MIN, Math.min(this._personColsMax(), cols));
+      localStorage.setItem(this._PCARD_COLS_KEY, String(cols));
+      document.querySelectorAll('.person-card-grid').forEach(g => {
+        g.className = g.className.replace(/\bcols-\d+\b/, '').trim() + ` cols-${cols}`;
+      });
+      if (zoomIn)  zoomIn.disabled  = cols <= this._PCARD_COLS_MIN;
+      if (zoomOut) zoomOut.disabled = cols >= this._personColsMax();
+    };
+    zoomIn?.addEventListener('click',  () => setCols(this._personCols() - 1));
+    zoomOut?.addEventListener('click', () => setCols(this._personCols() + 1));
+
     bindToggle(favBtn, '_personFavOnly');
     bindToggle(activeBtn, '_personActiveOnly');
 

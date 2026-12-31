@@ -5400,11 +5400,20 @@ label.attachment-upload-btn {
 
 .person-card-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
+/* Porträts pro Zeile, per +/- Zoom wählbar (NotesPage._personCols) */
+.person-card-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.person-card-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.person-card-grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.person-card-grid.cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.person-card-grid.cols-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.person-card-grid.cols-7 { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.person-card-grid.cols-8 { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
 
 .person-card {
+  container-type: inline-size;
   aspect-ratio: 1;
   border-radius: 14px;
   overflow: hidden;
@@ -9484,7 +9493,7 @@ body.dark-mode .mention-insert-btn:hover { border-color: #818cf8; color: #c7cbff
 body.dark-mode .mention-insert-btn:active { background: #252a45; }
 
 
-/* ===== JOURNAL: LOGBUCH-ANSICHT (nur Traveller, .session-view.logbook) ===== */
+/* ===== JOURNAL: LOGBUCH-ANSICHT (.session-view.logbook, alle Regelsysteme) ===== */
 @font-face {
   font-family: 'Chakra Petch';
   font-style: normal;
@@ -9712,3 +9721,35 @@ body.dark-mode .session-status-badge { background: rgba(16, 185, 129, 0.14); col
 body.dark-mode .session-active-switch { color: #b3b8d9; }
 body.dark-mode .sas-track { background: #3a3f63; }
 body.dark-mode .session-active-switch.is-on .sas-track { background: #667eea; }
+
+/* ===== PERSONEN: PORTRÄT-ZOOM ===== */
+.pcard-zoom { display: inline-flex; gap: 4px; }
+.pcard-zoom-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1.5px solid #d1d5db;
+  background: #f9fafb;
+  color: #374151;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+.pcard-zoom-btn:hover:not(:disabled) { border-color: #667eea; color: #667eea; }
+.pcard-zoom-btn:disabled { opacity: 0.4; cursor: default; }
+.pcard-avatar-ph { font-size: min(64px, 40cqw); }
+
+/* Kleine Karten: nur Name zeigen, Rolle/Badges/Meta ausblenden */
+@container (max-width: 150px) {
+  .pcard-role, .pcard-badges, .pcard-meta { display: none; }
+  .pcard-body { padding: 18px 6px 6px; }
+  .pcard-name { font-size: 12px; }
+  .pcard-fav { width: 26px; height: 26px; top: 4px; right: 4px; font-size: 12px; }
+}
+@container (max-width: 100px) {
+  .pcard-name { font-size: 11px; }
+}
+
+body.dark-mode .pcard-zoom-btn { background: #1d2035; border-color: #2c3050; color: #c8cce8; }
+body.dark-mode .pcard-zoom-btn:hover:not(:disabled) { border-color: #667eea; color: #a5b4fc; }
