@@ -191,10 +191,6 @@ UI / UX
     metadata.js (ohne App-Chrome wie Charakter-Selektor/Sync/Export-Knopf) und
     equipment.js (alle vier Kategorien statt nur des aktiven Sub-Tabs).
 [ ] Timeline-Ansicht: Sessions chronologisch als Zeitstrahl
-[ ] Journal-Eintrag: Seitenleiste "Personen & Orte in diesem Eintrag" auf
-    breiten Bildschirmen (≥1100px) — Vorschlag aus dem Logbuch-Redesign
-    (3.61.0), noch nicht beauftragt. Aufwand ca. 2–3 h (Layout-Grid +
-    Sticky-Leiste aus vorhandenen Tags/Erwähnungen, kein Datenmodell-Umbau).
 [ ] Header bei 375px: Buttons rechts werden abgeschnitten ("Bearbei…"),
     unabhängig vom Journal — gefunden beim Logbuch-Redesign.
 

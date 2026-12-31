@@ -9753,3 +9753,119 @@ body.dark-mode .session-active-switch.is-on .sas-track { background: #667eea; }
 
 body.dark-mode .pcard-zoom-btn { background: #1d2035; border-color: #2c3050; color: #c8cce8; }
 body.dark-mode .pcard-zoom-btn:hover:not(:disabled) { border-color: #667eea; color: #a5b4fc; }
+
+/* ===== JOURNAL: SEITENLEISTE "IN DIESEM EINTRAG" (ab 1100px) ===== */
+.logbook-side { display: none; }
+
+@media (min-width: 1100px) {
+  .logbook-layout.has-side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 280px;
+    gap: 40px;
+    align-items: start;
+  }
+  /* Die Leiste ersetzt hier die Zusammenfassung unter dem Text */
+  .logbook-layout.has-side .session-links { display: none; }
+  .logbook-side {
+    display: block;
+    position: sticky;
+    top: 12px;
+    max-height: calc(100dvh - 190px);
+    overflow-y: auto;
+    padding: 14px 12px;
+    border: 1px solid #e3e5ee;
+    border-radius: 12px;
+    background: #fafbfd;
+  }
+}
+
+/* Unter 1280px scrollt das Fenster, nicht .content. Dessen overflow-y:auto
+   würde sonst als (nie scrollender) Scroll-Container das sticky blockieren. */
+@media (min-width: 1100px) and (max-width: 1279px) {
+  .content:has(.logbook-layout.has-side) { overflow: visible; }
+}
+
+.lb-side-title {
+  font-family: var(--lb-tech, inherit);
+  font-weight: 600;
+  font-size: 0.8rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4b5563;
+  margin: 0 4px 10px;
+}
+.lb-side-group + .lb-side-group { margin-top: 14px; }
+.lb-side-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 4px 4px;
+  padding: 0;
+  border: none;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #575c70;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.lb-side-count {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #e5e7eb;
+  color: #374151;
+}
+.lb-side-list { list-style: none; margin: 0; padding: 0; }
+
+/* Einträge: Button statt Pille (überschreibt .link-chip und Typ-Farben) */
+.logbook-side .lb-side-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 5px 6px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #1f2937;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+.logbook-side .lb-side-item:hover,
+.logbook-side .lb-side-item:focus-visible { background: #eef0f7; filter: none; transform: none; }
+.logbook-side .lb-side-item:focus-visible { outline: 2px solid #667eea; outline-offset: 1px; }
+.lb-side-avatar {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.lb-side-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.lb-side-avatar .icon { width: 17px; height: 17px; }
+.person-link   .lb-side-avatar { background: #d4edda; color: #155724; }
+.location-link .lb-side-avatar { background: #fff3cd; color: #856404; }
+.quest-link    .lb-side-avatar { background: #f8d7da; color: #721c24; }
+.lb-side-text { display: flex; flex-direction: column; min-width: 0; }
+.lb-side-name { overflow-wrap: anywhere; line-height: 1.25; }
+.lb-side-meta { font-size: 0.78rem; font-weight: 500; color: #5b6070; line-height: 1.3; }
+
+body.dark-mode .logbook-side { border-color: #2c3050; background: #141729; }
+body.dark-mode .lb-side-title { color: #9ea3c4; }
+body.dark-mode .lb-side-heading { color: #9095b8; }
+body.dark-mode .lb-side-count { background: #2c3050; color: #c8cce8; }
+body.dark-mode .logbook-side .lb-side-item { color: #e4e6f7; background: transparent; }
+body.dark-mode .logbook-side .lb-side-item:hover,
+body.dark-mode .logbook-side .lb-side-item:focus-visible { background: #1f2340; }
+body.dark-mode .person-link   .lb-side-avatar { background: #0d2218; color: #4ade80; }
+body.dark-mode .location-link .lb-side-avatar { background: #1e1a08; color: #fbbf24; }
+body.dark-mode .quest-link    .lb-side-avatar { background: #2d0d10; color: #f87171; }
+body.dark-mode .lb-side-meta { color: #9095b8; }
