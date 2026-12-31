@@ -9,6 +9,13 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ---
 
+## [3.57.0] – 2026-12-31
+
+### Geändert
+- **Bild-Uploads vereinheitlicht:** Schiffsbild, Charakter-Portrait und Personenbild nutzen jetzt denselben Upload-Ablauf wie die Ausrüstungs-Details – sichtbarer Fortschritt über dem Bild, gesperrte Knöpfe während des Uploads, Fehlermeldung direkt am Bild. Statt fester Maße (Schiff 600×450, Portrait 400×533, Person 320 px) gilt die Pixelregel: unverändert bis 1 MB, darüber verkleinert auf höchstens 6 MP (Schiff), 2 MP (Portrait) bzw. 1 MP (Person); PNG bleibt PNG. Beschriftete Aufrisse und Deckpläne bleiben so lesbar.
+
+---
+
 ## [3.56.0] – 2026-12-31
 
 ### Neu

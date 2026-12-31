@@ -273,35 +273,23 @@ const MetadataPage = {
 
     // Portrait-Upload
     if (App.editMode) {
-      document.getElementById('portraitUpload')?.addEventListener('change', (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-        if (file.size > 8 * 1024 * 1024) { alert('Bild zu groß! Maximum 8 MB'); return; }
-
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          const img = new Image();
-          img.onload = () => {
-            const MAX_W = 400, MAX_H = 533;
-            const scale = Math.min(1, MAX_W / img.width, MAX_H / img.height);
-            const canvas = document.createElement('canvas');
-            canvas.width  = Math.round(img.width  * scale);
-            canvas.height = Math.round(img.height * scale);
-            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-            canvas.toBlob(async blob => {
-              const char   = App.currentCharacter;
-              const result = await FileSync.upload(blob, { ownerType: 'character', ownerId: char.id, field: 'portrait' });
-              if (!result.ok) { App.showStatus('Bild-Upload fehlgeschlagen', 'error'); return; }
-              const meta = char.metadata;
-              meta.portraits.push(result.data.id);
-              meta.portraitIndex = meta.portraits.length - 1;
-              App._doSave();
-              App.renderCurrentPage();
-            }, 'image/jpeg', 0.8);
-          };
-          img.src = event.target.result;
-        };
-        reader.readAsDataURL(file);
+      // Gemeinsamer Upload-Baustein (Verkleinern nach Dateigröße/Pixelzahl,
+      // Fortschritt, Fehler im Dialog) — vorher fest auf 400 × 533 px.
+      FileSync.attachImageUpload({
+        input:   document.getElementById('portraitUpload'),
+        preview: document.getElementById('portraitFrame'),
+        meta:    { ownerType: 'character', ownerId: App.currentCharacter?.id, field: 'portrait' },
+        lockEls: [document.getElementById('portraitDelete'), document.getElementById('portraitPrev'), document.getElementById('portraitNext')],
+        maxPixels: 2_000_000, // Portrait: einzeln, aber im festen Rahmen — 2 MP reichen
+        onUploaded: (fileId) => {
+          const meta = App.currentCharacter?.metadata;
+          if (!meta) return;
+          if (!Array.isArray(meta.portraits)) meta.portraits = [];
+          meta.portraits.push(fileId);
+          meta.portraitIndex = meta.portraits.length - 1;
+          App._doSave();
+        },
+        renderDone: () => { if (App.currentPage === 'metadata') App.renderCurrentPage(); },
       });
     }
 

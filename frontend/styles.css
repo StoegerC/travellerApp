@@ -9272,10 +9272,22 @@ body.dark-mode .drag-handle:hover .drag-grip,
 body.dark-mode .is-dragging .drag-grip { background: #818cf8; }
 
 /* ===== BILD-UPLOAD MIT FORTSCHRITT (FileSync.attachImageUpload) ===== */
-/* Detail-Dialoge (Ausrüstung, Delta-Green-Details): gewählte Datei sofort
-   abgedunkelt zeigen, Status + Fortschrittsbalken darüber. */
-.upl-wrap { position: relative; display: inline-block; max-width: 100%; }
+/* Die Upload-Anzeige legt sich über die vorhandene Vorschau (.upl-host),
+   statt sie zu ersetzen. Ist die Vorschau leer (Detail-Dialog ohne Bild),
+   steht sie normal im Fluss; sonst deckt sie die Vorschau ab. */
+.upl-host { position: relative; }
+.upl-overlay { position: relative; display: inline-block; max-width: 100%; }
+.upl-host-filled > .upl-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #f5f5f5;
+}
 .upl-img { display: block; max-width: 100%; max-height: 260px; border-radius: 8px; transition: opacity 0.2s; }
+.upl-host-filled .upl-img { width: 100%; height: 100%; max-height: none; object-fit: contain; border-radius: 0; }
 .upl-img.is-pending { opacity: 0.45; }
 .upl-status {
   position: absolute;
@@ -9290,6 +9302,7 @@ body.dark-mode .is-dragging .drag-grip { background: #818cf8; }
   font-size: 13px;
   font-weight: 600;
 }
+.upl-status.is-compact { left: 4px; right: 4px; bottom: 4px; padding: 4px 6px; font-size: 11px; gap: 3px; text-align: center; }
 .upl-status.is-done { color: #1e7e34; }
 .upl-bar { display: block; height: 4px; border-radius: 2px; background: #e5e7eb; overflow: hidden; }
 .upl-bar-fill { display: block; height: 100%; width: 0; background: #667eea; transition: width 0.15s; }
@@ -9301,6 +9314,7 @@ body.dark-mode .upl-status.is-done { color: #34d399; }
 body.dark-mode .upl-bar            { background: #2c3050; }
 body.dark-mode .upl-bar-fill       { background: #818cf8; }
 body.dark-mode .upl-error          { color: #f87171; }
+body.dark-mode .upl-host-filled > .upl-overlay { background-color: #1d2035; }
 
 /* ===== KARTE: OVERLAY ORTE & QUESTS (karte.js) ===== */
 /* Leiste zwischen Suche und Karte: Overlay-Schalter, Legende und eine
