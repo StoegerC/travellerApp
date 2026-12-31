@@ -107,6 +107,107 @@ const MentionAutocomplete = {
     return item;
   },
 
+  // Anker an einer Zeichenposition im Feld (für das Popover): dieselbe
+  // Schnittstelle wie ein DOM-Element (getBoundingClientRect).
+  _caretAnchor(field, pos) {
+    const f = field.getBoundingClientRect();
+    const c = this._caretCoords(field, pos);
+    const rect = { left: f.left + c.left, top: f.top + c.top, width: 8, height: c.height };
+    rect.right  = rect.left + rect.width;
+    rect.bottom = rect.top + rect.height;
+    return { getBoundingClientRect: () => rect };
+  },
+
+  // Leiste mit Einfügen-Buttons unter einem @-fähigen Feld (Edit-Modus im
+  // Journal). Verdrahtet von attachInsertBars().
+  insertBarHtml(fieldId) {
+    const types = [['person', '👤 Person'], ['location', '🌍 Ort'], ['quest', `🎯 ${App._label('quest')}`]];
+    return `<div class="mention-insert-bar" data-field="${this._esc(fieldId)}">
+      ${types.map(([t, label]) => `<button type="button" class="mention-insert-btn mention-create--${t}" data-ctype="${t}">+ ${this._esc(label)}</button>`).join('')}
+    </div>`;
+  },
+
+  attachInsertBars(character) {
+    document.querySelectorAll('.mention-insert-bar').forEach(bar => {
+      const field = document.getElementById(bar.dataset.field);
+      if (!field) return;
+      // Ob der Nutzer schon im Feld war: sonst steht selectionStart auf 0 und
+      // die Erwähnung landete am Anfang statt am Ende des Textes.
+      field.addEventListener('focus', () => { field.dataset.caretKnown = '1'; });
+      bar.querySelectorAll('.mention-insert-btn').forEach(btn => {
+        // mousedown: Fokus/Cursor des Feldes bleiben erhalten (wie im Dropdown).
+        btn.addEventListener('mousedown', e => e.preventDefault());
+        btn.addEventListener('click', () => this.createAndInsert(field, btn.dataset.ctype, character));
+      });
+    });
+  },
+
+  // Wie "✚ … anlegen" im @-Dropdown, nur per Button: neuen Eintrag anlegen,
+  // Erwähnung an der Cursor-Position einfügen (markierter Text wird zum Namen),
+  // Popover zum Befüllen öffnen. Ohne Markierung gibt es einen Platzhalter-
+  // namen; der wird beim Übernehmen in der Erwähnung nachgezogen, und
+  // Abbrechen nimmt Eintrag und Erwähnung wieder zurück.
+  createAndInsert(field, type, character) {
+    const PLURAL  = { person: 'persons', location: 'locations', quest: 'quests' }[type];
+    const DEFAULT = { person: 'Neue Person', location: 'Neuer Ort', quest: `Neue ${App._label('quest')}` }[type];
+    if (!PLURAL || !field) return;
+    const value = field.value;
+    let start = field.selectionStart ?? value.length;
+    let end   = field.selectionEnd   ?? start;
+    if (!field.dataset.caretKnown && document.activeElement !== field) start = end = value.length;
+    const selected    = value.slice(start, end).replace(/[[\]()\n]/g, ' ').trim();
+    const placeholder = !selected;
+    const name        = selected || DEFAULT;
+
+    const char  = App.currentCharacter || character;
+    const entry = this._createEntry(PLURAL, name, char);
+
+    const before = value.slice(0, start);
+    const after  = value.slice(end);
+    const lead   = before && !/\s$/.test(before) ? ' ' : '';
+    const trail  = after && /^\s/.test(after) ? '' : ' ';
+    const mention = (label) => `@[${label}](${type}:${entry.id})`;
+    field.value = before + lead + mention(name) + trail + after;
+    const caret = before.length + lead.length + mention(name).length + trail.length;
+    field.focus();
+    field.setSelectionRange(caret, caret);
+    field.dataset.caretKnown = '1';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+
+    const replaceMention = (to) => {
+      let from = mention(name);
+      if (!field.isConnected || !field.value.includes(from)) return;
+      // Beim Zurücknehmen die mit eingefügten Leerzeichen gleich mit entfernen.
+      if (!to && field.value.includes(lead + from + trail)) from = lead + from + trail;
+      field.value = field.value.replace(from, to);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+
+    MentionPopover.open({
+      type: PLURAL, id: entry.id,
+      anchorEl: this._caretAnchor(field, before.length + lead.length),
+      isNew: true,
+      selectName: placeholder,
+      onApply: (saved) => {
+        const label = saved?.[PLURAL === 'quests' ? 'title' : 'name'];
+        if (label && label !== name) replaceMention(mention(label.replace(/[[\]]/g, '')));
+      },
+      onCancel: placeholder ? () => {
+        // Platzhalter-Eintrag zurücknehmen (Tombstone, damit eine evtl.
+        // schon gepushte Neuanlage auch auf anderen Geräten verschwindet).
+        const data = NotesPage._d(App.currentCharacter || char);
+        const item = (data[PLURAL] || []).find(x => x.id === entry.id);
+        if (item) {
+          const now = new Date().toISOString();
+          Object.assign(item, { _deleted: true, deletedAt: now, updatedAt: now });
+          (App.currentCharacter || char).notes = data;
+          NotesPage._saveAndSync(App.currentCharacter || char);
+        }
+        replaceMention('');
+      } : null,
+    });
+  },
+
   // Haengt "@"-Autovervollstaendigung an ein Feld an. fieldId/suggestionsId
   // sind Element-IDs (siehe HTML-Muster: <div class="loc-name-wrap"><textarea
   // id="..."></textarea><div id="..." class="loc-suggestions
