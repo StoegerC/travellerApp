@@ -9,6 +9,20 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ---
 
+## [3.61.0] – 2026-12-31
+
+### Geändert
+- **Journal: Logbuch-Ansicht (Traveller).** Überarbeitete Leseansicht der Journal-Einträge:
+  - Klare Hierarchie: Titel am größten und hellsten (1.9rem), H2 1.3rem, H3 1.05rem gedämpft; keine Trennlinien mehr unter Überschriften, Gliederung über Abstände. Textbreite max. 70 Zeichen, Zeilenhöhe 1.65, unten Platz für den Würfel-Button.
+  - Imperiales Datum als Logbuch-Stempel über dem Titel, daneben „Aktiv"-Badge und Spieltermin. Titel und Datum in der technischen Schrift Chakra Petch (lokal eingebunden, offline verfügbar, SIL OFL); Fließtext unverändert.
+  - Überschriften, die mit einem imperialen Datum beginnen („## 1106-227 auf Oghma"), werden als Tagestrenner dargestellt. Gespeicherter Text bleibt unverändert.
+  - Namens-Tags in Fließtextgröße mit Typ-Icon (Person, Ort, Quest, Journal) zusätzlich zur Farbe.
+  - Unter-Tabs mit einfarbigen Linien-Icons (Lucide, lokal, ISC) statt Emojis; bei schmalen Screens horizontal scrollbar statt die Seite zu verbreitern.
+  - „Aktiv schalten" ist jetzt ein erkennbarer Schalter „Aktive Session"; der Status erscheint separat als Badge.
+  - Kontraste aller Texte und Tags erreichen WCAG AA (hell und dunkel). Delta Green und Universal behalten die bisherige Ansicht.
+
+---
+
 ## [3.60.0] – 2026-12-31
 
 ### Hinzugefügt

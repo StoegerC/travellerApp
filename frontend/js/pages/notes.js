@@ -97,6 +97,21 @@ const NotesPage = {
       .map(e => ({ ...e, _fromCampaign: true }));
   },
 
+  // Logbuch-Design der Journal-Ansicht (Stempel, Tagestrenner, Linien-Icons).
+  // Nur für Traveller — Standing-Regel: Layout-Wünsche gelten bis auf
+  // Widerruf nur für das Traveller-System.
+  _logbook() {
+    return App._system()?.id === 'traveller';
+  },
+
+  // Überschriften, die mit einem imperialen Datum beginnen ("1106-227 auf
+  // Oghma"), werden zu Tagestrennern. Nur Darstellung — der gespeicherte
+  // Markdown-Text bleibt unverändert.
+  _logbookDays(html) {
+    return html.replace(/<h([1-3]) class="md-h\1">(\d{3,4}-\d{3})(?=[\s<])([\s\S]*?)<\/h\1>/g,
+      (_, lvl, date, rest) => `<h${lvl} class="md-h${lvl} md-day"><span class="md-day-date">${date}</span>${rest.trim() ? `<span class="md-day-rest">${rest.trim()}</span>` : ''}</h${lvl}>`);
+  },
+
   _activeSession(data) {
     return data.sessions.find(s => s.isActive) || null;
   },
@@ -209,13 +224,15 @@ const NotesPage = {
   },
 
   _subTabs(data) {
+    const lb = this._logbook();
+    const ic = (name, emoji) => lb ? Icons.svg(name, 'subtab-icon') : emoji;
     const tabs = [
-      { id: 'sessions',  label: '📜 Journal',  count: data.sessions.length  },
-      { id: 'persons',   label: '👥 Personen', count: data.persons.length   },
-      { id: 'locations', label: '🌍 Orte',     count: data.locations.length },
-      { id: 'quests',    label: `⚔️ ${App._label('quests')}`,   count: data.quests.length    },
+      { id: 'sessions',  label: `${ic('scroll-text', '📜')} Journal`,  count: data.sessions.length  },
+      { id: 'persons',   label: `${ic('users', '👥')} Personen`, count: data.persons.length   },
+      { id: 'locations', label: `${ic('map-pin', '🌍')} Orte`,     count: data.locations.length },
+      { id: 'quests',    label: `${ic('target', '⚔️')} ${this._esc(App._label('quests'))}`,   count: data.quests.length    },
     ];
-    let html = '<div class="notes-subtabs">';
+    let html = `<div class="notes-subtabs${lb ? ' notes-subtabs--icons' : ''}">`;
     tabs.forEach(t => {
       const active = this._activeTab === t.id ? ' active' : '';
       html += `<button class="notes-subtab-btn${active}" data-tab="${this._esc(t.id)}">
@@ -339,7 +356,13 @@ const NotesPage = {
     let html = `<div class="notes-detail">
       <div class="notes-detail-header">
         <button class="btn-back" id="backBtn">← Zurück</button>
-        ${!isNew ? `<button class="btn-session-active${s.isActive ? ' is-active' : ''}" id="setActiveSessionBtn" data-id="${this._esc(s.id)}">
+        ${!isNew && this._logbook() ? `<button type="button" class="session-active-switch${s.isActive ? ' is-on' : ''}" id="setActiveSessionBtn"
+                 data-id="${this._esc(s.id)}" role="switch" aria-checked="${!!s.isActive}"
+                 title="Die aktive Session bekommt neue Einträge, Tags und das In-Game-Datum vorbelegt">
+          <span class="sas-track" aria-hidden="true"><span class="sas-knob"></span></span>
+          <span class="sas-label">Aktive Session</span>
+        </button>` : ''}
+        ${!isNew && !this._logbook() ? `<button class="btn-session-active${s.isActive ? ' is-active' : ''}" id="setActiveSessionBtn" data-id="${this._esc(s.id)}">
           ${s.isActive ? '● Aktiv' : 'Aktiv schalten'}
         </button>` : ''}
         ${!isNew && App.editMode ? `<button class="btn-danger btn-icon" id="deleteItemBtn" data-id="${this._esc(s.id)}">🗑</button>` : ''}
@@ -425,15 +448,24 @@ const NotesPage = {
     } else {
       // ── Leseansicht ──
       html += `
-        <div class="session-view">
+        <div class="session-view${this._logbook() ? ' logbook' : ''}">
+          ${this._logbook() ? `
+          <header class="logbook-header">
+            <div class="logbook-meta">
+              ${s.inGameDate ? `<span class="logbook-stamp" title="In-Game-Datum">${this._esc(s.inGameDate)}</span>` : ''}
+              ${s.isActive ? '<span class="session-status-badge">Aktiv</span>' : ''}
+              ${s.sessionDate ? `<span class="logbook-realdate" title="Spieltermin">Spieltermin ${this._esc(s.sessionDate)}</span>` : ''}
+            </div>
+            <h3 class="logbook-title">${this._esc(s.title || 'Ohne Titel')}</h3>
+          </header>` : `
           <div class="session-view-header">
             <h3>${this._esc(s.title || 'Ohne Titel')}</h3>
             <div class="session-view-dates">
               ${s.sessionDate ? `<span>📅 ${this._esc(s.sessionDate)}</span>` : ''}
               ${s.inGameDate  ? `<span>🗓 ${this._esc(s.inGameDate)}</span>` : ''}
             </div>
-          </div>
-          <div class="md-content">${s.content ? Md.render(s.content) : '<em>Kein Inhalt</em>'}</div>
+          </div>`}
+          <div class="md-content">${s.content ? (this._logbook() ? this._logbookDays(Md.render(s.content)) : Md.render(s.content)) : '<em>Kein Inhalt</em>'}</div>
           ${s.attachments?.length ? `
             <div class="attachment-list">
               ${s.attachments.map(a => `

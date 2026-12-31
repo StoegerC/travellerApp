@@ -1,4 +1,4 @@
-const CACHE = 'traveller-v3.60.0';
+const CACHE = 'traveller-v3.61.0';
 
 const ASSETS = [
   './',
@@ -16,6 +16,9 @@ const ASSETS = [
   './js/pdf-export.js',
   './js/filesync.js',
   './js/markdown.js',
+  './js/icons.js',
+  './fonts/chakra-petch-500-latin.woff2',
+  './fonts/chakra-petch-600-latin.woff2',
   './js/mention-autocomplete.js',
   './js/notes-popover.js',
   './js/draggable.js',

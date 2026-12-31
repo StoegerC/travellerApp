@@ -9482,3 +9482,233 @@ body.dark-mode .map-ov-warn { background: rgba(245, 158, 11, 0.12); border-color
 body.dark-mode .mention-insert-btn { background: #1d2035; border-color: #3a3f63; color: #b6badb; }
 body.dark-mode .mention-insert-btn:hover { border-color: #818cf8; color: #c7cbff; }
 body.dark-mode .mention-insert-btn:active { background: #252a45; }
+
+
+/* ===== JOURNAL: LOGBUCH-ANSICHT (nur Traveller, .session-view.logbook) ===== */
+@font-face {
+  font-family: 'Chakra Petch';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('fonts/chakra-petch-500-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Chakra Petch';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('fonts/chakra-petch-600-latin.woff2') format('woff2');
+}
+
+.session-view.logbook {
+  --lb-tech: 'Chakra Petch', 'Rajdhani', ui-monospace, monospace;
+  --lb-title: #111827;
+  --lb-h2: #1f2937;
+  --lb-h3: #4b5563;
+  --lb-text: #2d3142;
+  --lb-rule: #d9dbe6;
+  --lb-stamp: #374151;
+  --lb-stamp-border: #9ca3af;
+  /* Platz unter dem Text, damit der schwebende Würfel-Button nichts verdeckt */
+  padding-bottom: 96px;
+}
+
+.logbook-header { margin: 4px 0 22px; }
+.logbook-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+.logbook-stamp {
+  font-family: var(--lb-tech);
+  font-weight: 600;
+  font-size: 1.05rem;
+  letter-spacing: 0.12em;
+  color: var(--lb-stamp);
+  border: 1.5px solid var(--lb-stamp-border);
+  border-radius: 3px;
+  padding: 2px 10px;
+  line-height: 1.4;
+}
+.logbook-realdate { font-size: 0.85rem; color: #5b6070; }
+.session-status-badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #d1fae5;
+  color: #065f46;
+  border: 1px solid #6ee7b7;
+}
+.session-view.logbook .logbook-title {
+  font-family: var(--lb-tech);
+  font-weight: 600;
+  font-size: 1.9rem;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  color: var(--lb-title);
+  text-transform: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  overflow-wrap: anywhere;
+}
+
+/* Fließtext: begrenzte Zeilenlänge, ruhige Hierarchie ohne Linien */
+.session-view.logbook .md-content {
+  max-width: 70ch;
+  font-size: 1rem;
+  line-height: 1.65;
+  color: var(--lb-text);
+  overflow-wrap: anywhere;
+}
+.session-view.logbook .md-content .md-p { margin: 0 0 0.9em; color: var(--lb-text); }
+.session-view.logbook .md-content .md-h1,
+.session-view.logbook .md-content .md-h2,
+.session-view.logbook .md-content .md-h3 {
+  border: none;
+  padding: 0;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.session-view.logbook .md-content .md-h1 { font-size: 1.45rem; font-weight: 700; color: var(--lb-h2); margin: 2.2em 0 0.5em; }
+.session-view.logbook .md-content .md-h2 { font-size: 1.3rem;  font-weight: 700; color: var(--lb-h2); margin: 2.2em 0 0.5em; }
+.session-view.logbook .md-content .md-h3 { font-size: 1.05rem; font-weight: 600; color: var(--lb-h3); margin: 1.4em 0 0.35em; }
+.session-view.logbook .md-content > :first-child { margin-top: 0; }
+.session-view.logbook .md-content .md-table { display: block; max-width: 100%; overflow-x: auto; }
+
+/* Tagestrenner: Überschrift, die mit einem imperialen Datum beginnt */
+.session-view.logbook .md-content .md-day {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 1.15rem;
+  color: var(--lb-h2);
+}
+.session-view.logbook .md-content .md-day::after {
+  content: '';
+  flex: 1 1 40px;
+  height: 1px;
+  background: var(--lb-rule);
+  order: 3;
+}
+.session-view.logbook .md-content .md-day-date {
+  font-family: var(--lb-tech);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--lb-stamp);
+  border: 1.5px solid var(--lb-stamp-border);
+  border-radius: 3px;
+  padding: 1px 8px;
+  font-size: 0.95em;
+}
+.session-view.logbook .md-content .md-day-rest { order: 2; }
+.session-view.logbook .md-content h3.md-day { font-size: 1rem; color: var(--lb-h3); }
+
+/* Namens-Tags: Fließtextgröße, saubere Grundlinie, Typ-Icon statt nur Farbe
+   (Grün = Person, Gelb = Ort, Rot = Quest, Blau = Journal-Eintrag) */
+.session-view.logbook .mention-chip,
+.session-view.logbook .session-links .link-chip {
+  font-size: inherit;
+  line-height: inherit;
+  vertical-align: baseline;
+}
+.session-view.logbook .mention-chip {
+  padding: 0.05em 0.35em;
+  border-radius: 4px;
+  font-weight: 600;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.session-view.logbook .session-links .link-chip { font-size: 0.9rem; }
+.session-view.logbook .mention-chip::before,
+.session-view.logbook .session-links .link-chip::before {
+  content: '';
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: 0.3em;
+  vertical-align: -0.08em;
+  background-color: currentColor;
+  -webkit-mask: var(--lb-icon) center / contain no-repeat;
+  mask: var(--lb-icon) center / contain no-repeat;
+}
+.session-view.logbook .person-link   { --lb-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3C/svg%3E"); }
+.session-view.logbook .location-link { --lb-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0'/%3E%3Ccircle cx='12' cy='10' r='3'/%3E%3C/svg%3E"); }
+.session-view.logbook .quest-link    { --lb-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Ccircle cx='12' cy='12' r='6'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3C/svg%3E"); }
+.session-view.logbook .session-link  { --lb-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 7v14'/%3E%3Cpath d='M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z'/%3E%3C/svg%3E"); }
+
+/* Unter-Tabs mit Linien-Icons; bei schmalen Screens horizontal scrollbar
+   statt die ganze Seite zu verbreitern */
+.notes-subtabs--icons {
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.notes-subtabs--icons::-webkit-scrollbar { display: none; }
+.notes-subtabs--icons .notes-subtab-btn { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.subtab-icon { width: 18px; height: 18px; flex-shrink: 0; }
+
+/* „Aktive Session": Schalter statt mehrdeutigem Button */
+.session-active-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 6px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: #4b5563;
+}
+.sas-track {
+  position: relative;
+  width: 40px;
+  height: 24px;
+  border-radius: 12px;
+  background: #cbd0dc;
+  transition: background 0.15s;
+  flex-shrink: 0;
+}
+.sas-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s;
+}
+.session-active-switch.is-on .sas-track { background: #667eea; }
+.session-active-switch.is-on .sas-knob { transform: translateX(16px); }
+.session-active-switch:focus-visible { outline: 2px solid #667eea; outline-offset: 2px; border-radius: 8px; }
+
+.session-view.logbook .session-link-group strong { color: #575c70; }
+.notes-subtabs--icons .notes-subtab-btn:not(.active) { color: #5b6070; }
+
+/* Dark Mode */
+body.dark-mode .session-view.logbook .session-link-group strong { color: #9095b8; }
+body.dark-mode .notes-subtabs--icons .notes-subtab-btn:not(.active) { color: #9ea3c4; }
+body.dark-mode .session-view.logbook {
+  --lb-title: #f5f6ff;
+  --lb-h2: #e4e6f7;
+  --lb-h3: #b3b8d9;
+  --lb-text: #c8cce8;
+  --lb-rule: #2c3050;
+  --lb-stamp: #e4e6f7;
+  --lb-stamp-border: #6a7099;
+}
+body.dark-mode .logbook-realdate { color: #9095b8; }
+body.dark-mode .session-status-badge { background: rgba(16, 185, 129, 0.14); color: #6ee7b7; border-color: rgba(110, 231, 183, 0.45); }
+body.dark-mode .session-active-switch { color: #b3b8d9; }
+body.dark-mode .sas-track { background: #3a3f63; }
+body.dark-mode .session-active-switch.is-on .sas-track { background: #667eea; }
