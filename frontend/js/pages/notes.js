@@ -15,6 +15,8 @@ const NotesPage = {
   _notesSort:       { sessions: 'createdAt', persons: 'name', locations: 'name', quests: 'createdAt' },
   _notesDir:        { sessions: 'desc', persons: 'asc', locations: 'asc', quests: 'desc' },
   _questFilterVal:  'active',
+  _personFavOnly:   false,   // Personen-Filter „Nur Favoriten“
+  _personActiveOnly: false,  // Personen-Filter „Nur aktive Session“
 
   // Wie in Metadata._portraitSrc: bevorzugt die hochgeladene Datei, faellt auf
   // ein altes eingebettetes Base64-Bild zurueck (Altbestand bleibt sichtbar).
@@ -97,6 +99,16 @@ const NotesPage = {
 
   _activeSession(data) {
     return data.sessions.find(s => s.isActive) || null;
+  },
+
+  // IDs aller Personen, die in einer Session getaggt oder im Text erwähnt sind.
+  _sessionPersonIds(session) {
+    const ids = new Set(session?.tags?.persons || []);
+    const re = new RegExp(Md._MENTION_RE.source, 'g');
+    for (const m of String(session?.content || '').matchAll(re)) {
+      if (m[2] === 'person') ids.add(m[3]);
+    }
+    return ids;
   },
 
   _esc(s) {
@@ -455,6 +467,11 @@ const NotesPage = {
       ...data.locations.map(l => ({ v: l.id, l: l.name || '(Kein Name)' }))
     ];
 
+    // Personen der aktiven Session: getaggt oder im Text per @ erwähnt.
+    const activeSess = this._activeSession(data);
+    const activeIds  = this._sessionPersonIds(activeSess);
+    const favCount   = data.persons.filter(p => p.isFavorite).length;
+
     let html = `<div class="person-list-header">
       <div class="person-search-row">
         <input type="text" id="personSearch" class="notes-search" placeholder="Personen suchen …">
@@ -475,6 +492,11 @@ const NotesPage = {
         </div>
       </div>
       <div class="pf-row">
+        <div class="pf-chip-group">
+          <button type="button" class="pf-chip pf-fav${this._personFavOnly ? ' active' : ''}" id="filterPersonFav" aria-pressed="${this._personFavOnly}">⭐ Favoriten (${favCount})</button>
+          ${activeSess ? `<button type="button" class="pf-chip pf-insession${this._personActiveOnly ? ' active' : ''}" id="filterPersonActive" aria-pressed="${this._personActiveOnly}"
+                  title="${this._esc(activeSess.title || 'Aktive Session')}">● Aktive Session (${activeIds.size})</button>` : ''}
+        </div>
         ${this._sortChips('persons', [{ value: 'name', label: 'Name' }, { value: 'createdAt', label: 'Erstellungsdatum' }])}
       </div>
     </div>`;
@@ -497,6 +519,8 @@ const NotesPage = {
                data-name="${this._esc(p.name).toLowerCase()}"
                data-status="${this._esc(p.status || '')}"
                data-relation="${this._esc(p.relation || '')}"
+               data-fav="${p.isFavorite ? '1' : ''}"
+               data-insession="${activeIds.has(p.id) ? '1' : ''}"
                data-locationids="${this._esc((p.locationIds || []).join(' '))}">
             <button class="pcard-fav person-fav-btn${p.isFavorite ? ' active' : ''}" data-personid="${this._esc(p.id)}" title="Favorit">
               ${p.isFavorite ? '⭐' : '☆'}
@@ -519,6 +543,7 @@ const NotesPage = {
           </div>`;
       });
       html += '</div>';
+      html += '<p class="notes-empty" id="personFilterEmpty" hidden>Keine Personen für diesen Filter.</p>';
       const extPersons = this._extEntries('persons');
       if (extPersons.length) {
         html += `<div class="camp-ext-section"><span class="camp-ext-label">🏕 Von Mitspielern</span><div class="person-card-grid">`;
@@ -1924,17 +1949,38 @@ const NotesPage = {
     const relationSel = document.getElementById('filterPersonRelation');
     if (!search) return;
 
+    const favBtn    = document.getElementById('filterPersonFav');
+    const activeBtn = document.getElementById('filterPersonActive');
+
     const applyFilter = () => {
       const term     = (search?.value || '').toLowerCase();
       const location = locationSel?.value || '';
       const relation = relationSel?.value || '';
+      const favOnly    = this._personFavOnly;
+      const activeOnly = this._personActiveOnly && !!activeBtn; // ohne aktive Session wirkungslos
+      let visible = 0;
       document.querySelectorAll('.person-list-item').forEach(item => {
         const nameMatch     = (item.dataset.name || '').includes(term);
         const relationMatch = !relation || item.dataset.relation   === relation;
         const locationMatch = !location || (item.dataset.locationids || '').split(' ').includes(location);
-        item.style.display = (nameMatch && relationMatch && locationMatch) ? '' : 'none';
+        const favMatch      = !favOnly    || item.dataset.fav === '1';
+        const activeMatch   = !activeOnly || item.dataset.insession === '1';
+        const show = nameMatch && relationMatch && locationMatch && favMatch && activeMatch;
+        item.style.display = show ? '' : 'none';
+        if (show) visible++;
       });
+      const empty = document.getElementById('personFilterEmpty');
+      if (empty) empty.hidden = visible > 0;
     };
+
+    const bindToggle = (btn, key) => btn?.addEventListener('click', () => {
+      this[key] = !this[key];
+      btn.classList.toggle('active', this[key]);
+      btn.setAttribute('aria-pressed', String(this[key]));
+      applyFilter();
+    });
+    bindToggle(favBtn, '_personFavOnly');
+    bindToggle(activeBtn, '_personActiveOnly');
 
     search?.addEventListener('input', applyFilter);
     locationSel?.addEventListener('change', applyFilter);
@@ -1949,9 +1995,15 @@ const NotesPage = {
         person.isFavorite = !person.isFavorite;
         btn.classList.toggle('active', person.isFavorite);
         btn.textContent = person.isFavorite ? '⭐' : '☆';
+        const card = btn.closest('.person-list-item');
+        if (card) card.dataset.fav = person.isFavorite ? '1' : '';
+        if (favBtn) favBtn.textContent = `⭐ Favoriten (${(char.notes.persons || []).filter(p => p.isFavorite).length})`;
+        applyFilter();
         this._saveAndSync(char);
       });
     });
+
+    applyFilter(); // Filter-Zustand überlebt das Neu-Rendern
   },
 
   _attachLocationFilter() {

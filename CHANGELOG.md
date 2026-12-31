@@ -9,6 +9,17 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ---
 
+## [3.59.0] – 2026-12-31
+
+### Hinzugefügt
+- **Personen: Filter „⭐ Favoriten“ und „● Aktive Session“.** Zwei Schalter über der Personenliste, kombinierbar mit Suche, Beziehung und Ort. „Aktive Session“ zeigt alle Personen, die im aktiven Journal-Eintrag getaggt oder per @ erwähnt sind, und erscheint nur, wenn ein Eintrag aktiv ist. Die Zahlen in Klammern zeigen die Treffer; der Filterzustand bleibt beim Neu-Rendern erhalten.
+
+### Geändert
+- **Karte: exakte Hexfelder.** Die Karte läuft jetzt über eine eigene, abgeschottete Kartenseite mit Travellermaps Kartenbibliothek statt über die eingebettete Travellermap-Seite. Markierte Systeme sind echte, gefüllte Hexfelder mit glattem orangem Quest-Rahmen – ohne Treppenkanten und ohne Begrenzung der Anzahl. Overlay ein-/ausschalten und Daten-Änderungen laden die Karte nicht mehr neu, sie bleibt an der aktuellen Stelle. Die Kartenseite läuft mit eigenem Ursprung und hat keinen Zugriff auf Charakter- oder Anmeldedaten.
+- **Rückfall mit Update-Hinweis:** Ändert Travellermap seine Kartenbibliothek so, dass die App sie nicht mehr nutzen kann, schaltet die Karte automatisch auf die bisherige eingebettete Seite mit vereinfachten Markierungen um und zeigt „Karte im Ersatzmodus – App-Update nötig“.
+
+---
+
 ## [3.58.0] – 2026-12-31
 
 ### Geändert

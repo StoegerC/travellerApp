@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Karte</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="map-frame-body">
+<div id="mapFrameWrap" class="map-frame-wrap"><div id="mapFrameDrag" class="map-frame-drag"></div></div>
+<script>
+/*
+ * Eigene Kartenseite für den Karte-Tab.
+ *
+ * Läuft in einem iframe mit sandbox="allow-scripts" (ohne allow-same-origin):
+ * eigener, undurchsichtiger Ursprung — Travellermaps Code kommt hier nicht an
+ * Charakterdaten, IndexedDB oder Anmeldedaten der App.
+ *
+ * Lädt Travellermaps Kartenbibliothek (map.js) und zeichnet die Markierungen
+ * als echte Hexfelder. map.js baut Kachel-/API-Adressen relativ zur eigenen
+ * Seite (SERVICE_BASE = ''); diese eine Stelle wird beim Laden auf
+ * travellermap.com umgebogen. Passt sie nicht mehr (Travellermap hat map.js
+ * geändert), meldet die Seite "incompatible" und die App schaltet auf die
+ * alte eingebettete Travellermap-Seite zurück (mit Hinweis auf ein Update).
+ *
+ * Nachrichten App → Karte:  { cmd: 'navigate', sector, hex, scale }
+ *                           { cmd: 'overlay', systems: [{ x, y, visited, quest }] }
+ * Karte → App:              { source: 'tm-frame', type: 'ready' | 'error' | 'navError', ... }
+ */
+(async () => {
+  const TM = 'https://travellermap.com';
+  const post = msg => parent.postMessage({ source: 'tm-frame', ...msg }, '*');
+
+  let src;
+  try {
+    const res = await fetch(`${TM}/map.js`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    src = await res.text();
+  } catch (e) {
+    post({ type: 'error', kind: 'network', message: String(e?.message || e) });
+    return;
+  }
+
+  let T, map;
+  try {
+    const re = /(const SERVICE_BASE = \(\(l\) => \{[\s\S]*?)return '';/;
+    if (!re.test(src)) throw new Error('SERVICE_BASE-Stelle in map.js nicht gefunden');
+    const patched = src.replace(re, `$1return '${TM}';`);
+    T = await import(URL.createObjectURL(new Blob([patched], { type: 'text/javascript' })));
+    for (const name of ['TravellerMap', 'Astrometrics', 'MapService']) {
+      if (!T[name]) throw new Error(`map.js exportiert ${name} nicht mehr`);
+    }
+    map = new T.TravellerMap(document.getElementById('mapFrameDrag'), document.getElementById('mapFrameWrap'));
+    for (const fn of ['CenterAtSectorHex', 'AddOverlay', 'ClearOverlays']) {
+      if (typeof map[fn] !== 'function') throw new Error(`TravellerMap.${fn} fehlt`);
+    }
+    if (typeof T.MapService.coordinates !== 'function') throw new Error('MapService.coordinates fehlt');
+    map.options = 87046 | (T.MapOptions?.ForceHexes || 0);
+    map.style = 'poster';
+  } catch (e) {
+    post({ type: 'error', kind: 'incompatible', message: String(e?.message || e) });
+    return;
+  }
+
+  const A = T.Astrometrics;
+  // Eckpunkte wie Travellermaps eigener 'hex'-Overlay-Typ.
+  const halfMinW = (0.5 - A.HexEdge) * A.ParsecScaleX;
+  const halfMaxW = (0.5 + A.HexEdge) * A.ParsecScaleX;
+  const hexPoints = (x, y) => [
+    [-halfMinW, -0.5], [halfMinW, -0.5], [halfMaxW, 0],
+    [halfMinW, 0.5], [-halfMinW, 0.5], [-halfMaxW, 0],
+  ].map(([dx, dy]) => ({ x: x + dx, y: y + dy }));
+
+  const navigate = async ({ sector, hex, scale }) => {
+    try {
+      const loc = await T.MapService.coordinates(sector, hex || undefined);
+      // Gleiche Zoomstufen wie Travellermaps eigene Seite bei ?sector=…&hex=…
+      // (die ignoriert dort den scale-Parameter und nimmt immer 64).
+      if (hex && loc.hx && loc.hy) {
+        map.CenterAtSectorHex(loc.sx, loc.sy, loc.hx, loc.hy, { scale: Math.max(64, scale || 0) });
+      } else {
+        map.CenterAtSectorHex(loc.sx, loc.sy, A.SectorWidth / 2, A.SectorHeight / 2, { scale: 16 });
+      }
+    } catch (e) {
+      post({ type: 'navError', message: String(e?.message || e) });
+    }
+  };
+
+  const setOverlay = systems => {
+    map.ClearOverlays();
+    for (const s of systems || []) {
+      if (!Number.isFinite(s.x) || !Number.isFinite(s.y)) continue;
+      // Travellermap zeichnet Overlays mit 50 % Deckkraft.
+      map.AddOverlay({ type: 'hex', x: s.x, y: s.y, style: s.visited ? '#00c853' : '#2979ff' });
+      if (s.quest) {
+        // Zweimal übereinander → ~75 % Deckkraft für einen kräftigen Rahmen.
+        const ring = { type: 'polygon', points: hexPoints(s.x, s.y), line: '#ff6d00', w: 4 };
+        map.AddOverlay(ring);
+        map.AddOverlay({ ...ring });
+      }
+    }
+  };
+
+  window.addEventListener('message', e => {
+    if (e.source !== parent) return;
+    const d = e.data || {};
+    if (d.cmd === 'navigate') navigate(d);
+    else if (d.cmd === 'overlay') setOverlay(d.systems);
+  });
+
+  post({ type: 'ready' });
+})();
+</script>
+</body>
+</html>
