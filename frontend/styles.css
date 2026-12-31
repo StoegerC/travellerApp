@@ -9270,3 +9270,34 @@ body.dark-mode .dg-ms-label-view { color: #dde0f5; }
 body.dark-mode .drag-grip { background: #3a3f6b; }
 body.dark-mode .drag-handle:hover .drag-grip,
 body.dark-mode .is-dragging .drag-grip { background: #818cf8; }
+
+/* ===== BILD-UPLOAD MIT FORTSCHRITT (FileSync.attachImageUpload) ===== */
+/* Detail-Dialoge (Ausrüstung, Delta-Green-Details): gewählte Datei sofort
+   abgedunkelt zeigen, Status + Fortschrittsbalken darüber. */
+.upl-wrap { position: relative; display: inline-block; max-width: 100%; }
+.upl-img { display: block; max-width: 100%; max-height: 260px; border-radius: 8px; transition: opacity 0.2s; }
+.upl-img.is-pending { opacity: 0.45; }
+.upl-status {
+  position: absolute;
+  left: 8px; right: 8px; bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #333;
+  font-size: 13px;
+  font-weight: 600;
+}
+.upl-status.is-done { color: #1e7e34; }
+.upl-bar { display: block; height: 4px; border-radius: 2px; background: #e5e7eb; overflow: hidden; }
+.upl-bar-fill { display: block; height: 100%; width: 0; background: #667eea; transition: width 0.15s; }
+.upl-error { margin: 8px 0 0; color: #c0392b; font-size: 13px; }
+
+/* ===== DARK MODE: BILD-UPLOAD MIT FORTSCHRITT ===== */
+body.dark-mode .upl-status         { background: rgba(22, 25, 41, 0.92); color: #dde0f5; }
+body.dark-mode .upl-status.is-done { color: #34d399; }
+body.dark-mode .upl-bar            { background: #2c3050; }
+body.dark-mode .upl-bar-fill       { background: #818cf8; }
+body.dark-mode .upl-error          { color: #f87171; }

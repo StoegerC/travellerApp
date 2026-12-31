@@ -719,27 +719,48 @@ const EquipmentPage = {
     modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
 
     if (App.editMode) {
-      document.getElementById('traitsImg')?.addEventListener('change', async e => {
-        const file = e.target.files[0];
-        e.target.value = '';
-        if (!file) return;
-        const result = await FileSync.upload(file, { ownerType: 'character', ownerId: window.currentCharacter.id, field: 'equipmentImage', refId: item.id });
-        if (!result.ok) { App.showStatus('Bild-Upload fehlgeschlagen', 'error'); return; }
-        // Kein FileSync.remove() mehr fuer das alte Bild - siehe Plan
-        // "Server-Daten-Backup": still ersetzen, Aufraeumen nur noch ueber
-        // die Admin-Seite (Verlauf-Rueckwaerts-Kompatibilitaet).
-        traits.image = null;
-        traits.imageFileId = result.data.id;
-        document.getElementById('traitsImgPreview').innerHTML = `<img src="${this._esc(FileSync.getUrl(traits.imageFileId))}">`;
-      });
-
-      document.getElementById('traitsSaveBtn').addEventListener('click', () => {
-        traits.description = document.getElementById('traitsDesc').value;
+      const charId = window.currentCharacter.id;
+      const persist = () => {
+        // Charakter seit dem Öffnen gewechselt (Upload läuft weiter, auch
+        // wenn der Dialog zu ist) → nicht in einen fremden Charakter schreiben.
+        if (window.currentCharacter?.id !== charId) return;
         item.details = traits;
         item.updatedAt = new Date().toISOString();
         const others = window.currentCharacter.equipment.filter(e => !this._tabOwns(type, e.type));
         window.currentCharacter.equipment = [...others, ...items];
         Storage.saveCharacter(window.currentCharacter);
+      };
+
+      FileSync.attachImageUpload({
+        input:   document.getElementById('traitsImg'),
+        preview: document.getElementById('traitsImgPreview'),
+        meta:    { ownerType: 'character', ownerId: charId, field: 'equipmentImage', refId: item.id },
+        lockEls: [document.getElementById('traitsSaveBtn')],
+        onUploaded: (fileId) => {
+          // Kein FileSync.remove() fuer das alte Bild - siehe Plan
+          // "Server-Daten-Backup": still ersetzen, Aufraeumen nur noch ueber
+          // die Admin-Seite (Verlauf-Rueckwaerts-Kompatibilitaet).
+          traits.image = null;
+          traits.imageFileId = fileId;
+          // Sofort sichern: ein "Schließen" nach dem Upload verwarf das Bild
+          // bisher, weil nur "Speichern" persistierte. Nur diesen einen
+          // Gegenstand anfassen (nicht die ganze Liste zurückschreiben wie
+          // persist()) — waehrend des Uploads kann sich die Liste geaendert
+          // haben, und der Upload endet ggf. erst nach dem Schließen.
+          const char = window.currentCharacter;
+          if (char?.id !== charId) return;
+          const target = (char.equipment || []).find(e => e === item)
+                      || (item.id != null && (char.equipment || []).find(e => e.id === item.id));
+          if (!target) return;
+          target.details = { ...(target.details || {}), image: null, imageFileId: fileId };
+          target.updatedAt = new Date().toISOString();
+          Storage.saveCharacter(char);
+        },
+      });
+
+      document.getElementById('traitsSaveBtn').addEventListener('click', () => {
+        traits.description = document.getElementById('traitsDesc').value;
+        persist();
         modal.remove();
       });
     }
