@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.63.0] – 2026-12-31
+
 ### Hinzugefügt
 - **Journal: Seitenleiste „In diesem Eintrag“** – auf breiten Bildschirmen (ab 1100 px)
   steht neben dem gelesenen Journal-Eintrag eine Leiste mit allen Personen, Orten und
