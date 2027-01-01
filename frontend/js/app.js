@@ -4,7 +4,7 @@
 // Laufende App-Version — wird von scripts/bump-version.js mitgebumpt.
 // Genutzt vom Import-Versionswächter (Multi-System Phase 0): JSON-Exporte
 // können ein _minAppVersion tragen, das der Import hiergegen prüft.
-const APP_VERSION = '3.63.0';
+const APP_VERSION = '3.64.0';
 
 const App = {
   currentCharacter: null,
@@ -385,6 +385,12 @@ const App = {
         }
       }
     });
+
+    // Tastenkürzel Bearbeitungsmodus: E betritt ihn (nur außerhalb von
+    // Eingabefeldern), Strg+E bzw. auf Apple-Geräten ⌘E verlässt ihn samt
+    // Speichern – auch direkt aus einem Textfeld heraus. Ctrl+E bleibt auf
+    // dem Mac bewusst frei (dort „ans Zeilenende“ in Textfeldern).
+    document.addEventListener('keydown', e => this._onEditShortcut(e));
 
     // Kampagnen-Modal
     document.getElementById('campaignModalClose').addEventListener('click', () => {
@@ -911,6 +917,38 @@ const App = {
     this.renderCurrentPage();
   },
 
+  _isApple: /Mac|iPhone|iPad|iPod/.test(navigator.platform || '') ||
+            navigator.userAgentData?.platform === 'macOS',
+
+  _onEditShortcut(e) {
+    if (e.isComposing || e.repeat || e.altKey || e.shiftKey) return;
+    if ((e.key || '').toLowerCase() !== 'e') return;
+    if (this._readOnlyView || !this.currentCharacter) return;
+    // Offene App-Dialoge (Laden, Cloud, Versionen …) nicht überrumpeln
+    if (document.querySelector('.vh-modal.visible')) return;
+
+    const exitMod = this._isApple ? (e.metaKey && !e.ctrlKey) : (e.ctrlKey && !e.metaKey);
+    if (exitMod) {
+      if (!this.editMode) return;
+      e.preventDefault();
+      // Wie beim Klick auf „✓ Fertig“: Fokus lösen, damit change-Events und
+      // offene Vorschlagslisten sauber abschließen, dann speichern.
+      document.activeElement?.blur?.();
+      this.toggleEditMode();
+      return;
+    }
+
+    if (e.ctrlKey || e.metaKey || this.editMode) return;
+    const el = e.target;
+    const tag = el?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el?.isContentEditable) return;
+    // Nicht, während ein Popup/Dialog offen ist (Popover, Finanzen, Würfel …)
+    if (typeof Draggable !== 'undefined' &&
+        [...document.querySelectorAll(Draggable.PANEL_SELECTOR)].some(p => p.getClientRects().length)) return;
+    e.preventDefault();
+    this.toggleEditMode();
+  },
+
   updateEditButton() {
     const btn = document.getElementById('toggleEditBtn');
     if (!btn) return;
@@ -923,9 +961,11 @@ const App = {
 
     if (this.editMode) {
       btn.textContent = '✓ Fertig';
+      btn.title = `Fertig – speichern (${this._isApple ? '⌘E' : 'Strg+E'})`;
       btn.classList.add('active');
     } else {
       btn.textContent = '✎ Bearbeiten';
+      btn.title = 'Bearbeiten (E)';
       btn.classList.remove('active');
     }
   },
