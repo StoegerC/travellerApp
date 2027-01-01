@@ -15,10 +15,13 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
   wirkungslos). Auf dem Smartphone werden UWP und Erstellt ausgeblendet.
 
 ### Hinzugefügt
-- **Orte-Filter nach Sektor und Kampagne** – zusätzlich zum Status-Filter: „Alle Sektoren“
-  bzw. ein bestimmter Sektor (aus den eingetragenen Orten) und „In der Kampagne / Nicht in
-  der Kampagne“ (nur bei Kampagnen-Charakteren). Orte von Mitspielern werden mitgefiltert;
-  passt nichts, erscheint ein Hinweis.
+- **Orte: Filter direkt in den Spaltenköpfen** – Sektor, Status und 🏕 (Kampagne) haben
+  neben der Sortierung einen Trichter-Knopf, der eine Auswahl öffnet (z.B. ein Sektor aus
+  den eingetragenen Orten, „In der Kampagne / Nicht in der Kampagne“). Aktive Filter sind
+  am hervorgehobenen Trichter und als Chips über der Tabelle zu sehen und dort einzeln
+  oder gesammelt entfernbar. Filter bleiben beim Umsortieren erhalten, Orte von
+  Mitspielern werden mitgefiltert; passt nichts, erscheint ein Hinweis. Ersetzt das
+  bisherige Status-Auswahlfeld.
 
 ---
 
