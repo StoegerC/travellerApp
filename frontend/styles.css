@@ -9869,3 +9869,36 @@ body.dark-mode .person-link   .lb-side-avatar { background: #0d2218; color: #4ad
 body.dark-mode .location-link .lb-side-avatar { background: #1e1a08; color: #fbbf24; }
 body.dark-mode .quest-link    .lb-side-avatar { background: #2d0d10; color: #f87171; }
 body.dark-mode .lb-side-meta { color: #9095b8; }
+
+/* ===== ORTE-TABELLE (Verknüpfung, Sektor, Filter) ===== */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+.notes-table tbody tr[hidden] { display: none; }
+.loc-table .nt-link-col { width: 44px; padding: 0 0 0 4px; text-align: center; }
+.loc-table .loc-list-map-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; padding: 0;
+  background: transparent; border: none; border-radius: 8px;
+  color: #5a67d8; cursor: pointer;
+}
+.loc-table .loc-list-map-btn:hover,
+.loc-table .loc-list-map-btn:focus-visible { background: #eef0ff; color: #434190; }
+.loc-link-icon { width: 18px; height: 18px; }
+.loc-table .nt-sector-col { white-space: nowrap; color: #555; }
+.loc-table .nt-uwp-col { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.82rem; }
+
+/* Smartphone: UWP und Erstellt ausblenden, damit Name/Sektor/Status Platz haben */
+@media (max-width: 640px) {
+  .loc-table .nt-uwp-col,
+  .loc-table .nt-created-col { display: none; }
+  .loc-table td { padding: 6px 6px; }
+  .loc-table .nt-sector-col { white-space: normal; }
+  .loc-table .nt-col-head { padding: 6px; }
+}
+
+body.dark-mode .loc-table .loc-list-map-btn { color: #a3b1ff; }
+body.dark-mode .loc-table .loc-list-map-btn:hover,
+body.dark-mode .loc-table .loc-list-map-btn:focus-visible { background: #262b4d; color: #c7d0ff; }
+body.dark-mode .loc-table .nt-sector-col { color: #bbb; }

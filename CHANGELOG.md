@@ -7,6 +7,19 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+### Geändert
+- **Orte-Liste übersichtlicher** – neue Spaltenreihenfolge: Kartenverknüpfung, Name, Sektor,
+  Status, In-Game-Datum, danach UWP, Kampagne und Erstellt. Mit der Karte verknüpfte Orte
+  zeigen in der ersten Spalte ein Ketten-Symbol (statt 🗺) – Antippen springt wie bisher
+  auf die Karte. Sektor und Status sind jetzt sortierbar (Status-Sortierung war zuvor
+  wirkungslos). Auf dem Smartphone werden UWP und Erstellt ausgeblendet.
+
+### Hinzugefügt
+- **Orte-Filter nach Sektor und Kampagne** – zusätzlich zum Status-Filter: „Alle Sektoren“
+  bzw. ein bestimmter Sektor (aus den eingetragenen Orten) und „In der Kampagne / Nicht in
+  der Kampagne“ (nur bei Kampagnen-Charakteren). Orte von Mitspielern werden mitgefiltert;
+  passt nichts, erscheint ein Hinweis.
+
 ---
 
 ## [3.64.0] – 2027-01-01
