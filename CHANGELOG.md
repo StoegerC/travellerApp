@@ -9,6 +9,22 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ---
 
+## [3.75.0] – 2027-01-01
+
+### Neu
+- **Modifikatoren zum Antippen** (Traveller) – im Kampf-Reiter Entfernung, Zielen, Laservisier,
+  Deckung, liegendes und bewegtes Ziel wählen, der Angriffs-DM rechnet mit. Zielen gilt für den
+  nächsten Angriff und entfällt bei Automatikfeuer.
+- **Vollautomatik** (Traveller) – Waffen mit Auto würfeln so viele Angriffe wie ihr Auto-Wert und
+  verbrauchen das Dreifache an Munition. Jeder Angriff hat seinen eigenen Schadenswurf.
+- **Erste Hilfe mit Probe und Heilung** (Traveller) – Medic + EDU + Medikit würfeln oder den Effekt
+  eines Mitspielers eintragen. Die geheilten Punkte lassen sich auf STR, DEX und END verteilen.
+
+### Geändert
+- Der Hinweis auf bereits geleistete Erste Hilfe gilt bis zum nächsten Treffer statt 10 Minuten (Traveller).
+
+---
+
 ## [3.74.0] – 2027-01-01
 
 ### Geändert
