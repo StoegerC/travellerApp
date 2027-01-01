@@ -14,11 +14,14 @@ const CombatPage = {
 
   _roll: null,     // { key, dice, drop, dm, total, label, rolling }
   _otherDm: 0,     // flüchtig: sonstige Umstände für den Angriff
+  _reactions: 0,   // flüchtig: Reaktionen seit dem letzten eigenen Zug, je DM −1
   _burst: false,   // flüchtig: Feuerstoß statt Einzelschuss
+  _effect: null,   // { key, value } des letzten Angriffs, geht in den nächsten Schadenswurf
 
   _renderRoll(key)        { return ShipBattle._renderRoll.call(this, key); },
   _rollDice(key, n, opts) { return ShipBattle._rollDice.call(this, key, n, opts); },
   _animate(roll)          { ShipBattle._animate.call(this, roll); },
+  _effectPart(key)        { return ShipBattle._effectPart.call(this, key); },
   _d6()                   { return ShipBattle._d6(); },
   _fmt(n)                 { return ShipBattle._fmt(n); },
 
@@ -66,12 +69,14 @@ const CombatPage = {
   _attackParts(item, character) {
     const parts = [];
     if (item.skill) {
-      const sk = (character.skills || []).find(s => s.name === item.skill && !s._deleted);
-      parts.push([item.skill, sk ? parseInt(sk.level) || 0 : 0]);
+      parts.push(...TravellerSkills.dmParts(character, item.skill));
     }
     if (item.attribute && character.attributes?.[item.attribute]) {
       parts.push([Mgt2System.characteristicLabels[item.attribute] || item.attribute, this._getAttr(character, item.attribute).dm]);
     }
+    const bulky = this._bulkyDm(item, character);
+    if (bulky) parts.push(['Bulky', bulky]);
+    if (this._reactions) parts.push(['Reaktionen', -this._reactions]);
     if (this._otherDm) parts.push(['Weitere', this._otherDm]);
     return parts;
   },
@@ -89,19 +94,32 @@ const CombatPage = {
     return auto && this._burst ? { auto, shots: auto, bonus: auto } : { auto, shots: 1, bonus: 0 };
   },
 
-  // Schaden nach Abzug der Rüstung: zuerst END, der Rest auf STR und DEX.
-  // wantStr = gewünschter Anteil auf STR, wird auf das Mögliche begrenzt.
-  _calcWound(character, damage, ap, wantStr) {
+  // Zuschläge zum Schadenswurf: [Bezeichnung, Wert]
+  _damageExtras(item, character) {
+    const fire = item.type === 'melee' ? 0 : this._fire(item).bonus;
+    const str  = item.type === 'melee' ? this._getAttr(character, 'strength').dm : 0;
+    return [...this._effectPart(this._key(item)), ['STR', str], ['Feuerstoß', fire]].filter(p => p[1]);
+  },
+
+  // Initiative ist der Effekt einer DEX- oder INT-Probe; der bessere Wert zählt
+  _initAttr(character) {
+    const dex = this._getAttr(character, 'dexterity').dm, int = this._getAttr(character, 'intelligence').dm;
+    return int > dex ? ['INT', int] : ['DEX', dex];
+  },
+
+  // Schaden nach Abzug der Rüstung: zuerst END, der Rest ganz auf STR oder DEX
+  // (target, Wahl des Spielers). Erst was dort nicht mehr passt, trifft das andere.
+  _calcWound(character, damage, ap, target) {
     const cur   = key => this._getAttr(character, key).current;
     const armor = Math.max(0, this._protection(character) - ap);
     const net   = Math.max(0, damage - armor);
     const end   = Math.min(net, cur('endurance'));
     const rest  = net - end;
-    const total = Math.min(rest, cur('strength') + cur('dexterity'));
-    // Vorgabe: so verteilen, dass beide Werte möglichst gleich hoch bleiben
-    const even  = Math.round((total + cur('strength') - cur('dexterity')) / 2);
-    const str   = Math.min(total, cur('strength'), Math.max(0, total - cur('dexterity'), wantStr ?? even));
-    return { armor, net, rest, loss: { endurance: end, strength: str, dexterity: total - str } };
+    // Vorgabe: der höhere Wert hält am meisten aus
+    const first  = target || (cur('dexterity') > cur('strength') ? 'dexterity' : 'strength');
+    const second = first === 'strength' ? 'dexterity' : 'strength';
+    const a = Math.min(rest, cur(first));
+    return { armor, net, rest, target: first, loss: { endurance: end, [first]: a, [second]: Math.min(rest - a, cur(second)) } };
   },
 
   _parseAuto(traits) {
@@ -109,9 +127,10 @@ const CombatPage = {
     return m ? parseInt(m[1]) : null;
   },
 
-  _parseHeft(traits) {
-    const m = String(traits || '').match(/Heft\s+(\d+)/i);
-    return m ? parseInt(m[1]) : null;
+  // Bulky: unter STR 9 zählt die Differenz zwischen STR-DM und +1 als Malus
+  _bulkyDm(item, character) {
+    if (!/\bbulky\b/i.test(item.traits || '')) return 0;
+    return Math.min(0, this._getAttr(character, 'strength').dm - 1);
   },
 
   // ── Zustand ──────────────────────────────────────────────────────────────
@@ -134,7 +153,7 @@ const CombatPage = {
     const zeros   = [str, dex, end].filter(a => a.current === 0).length;
     const wounded  = [str, dex, end].some(a => a.current < a.max);
     if (zeros >= 3) return { cls: 'dead',         icon: '💀', text: 'Tot'         };
-    if (zeros >= 2) return { cls: 'unconscious',   icon: '🔴', text: 'Bewusstlos' };
+    if (!str.current || !dex.current) return { cls: 'unconscious',   icon: '🔴', text: 'Bewusstlos' };
     if (wounded)    return { cls: 'wounded',        icon: '🟡', text: 'Verwundet'  };
     return             { cls: 'fit',            icon: '🟢', text: 'Fit'        };
   },
@@ -192,9 +211,7 @@ const CombatPage = {
     const mag    = parseInt(item.magazine) || 0;
     const ammo   = parseInt(item.ammo) || 0;
     const dmg    = ShipBattle._parseDamage(item.damage);
-    const heft   = group.id === 'melee' ? this._parseHeft(item.traits) : null;
-    const strDM  = this._getAttr(character, 'strength').dm;
-    const recoil = heft !== null && heft > strDM ? heft - strDM : 0;
+    const extra  = ShipBattle._sum(this._damageExtras(item, character));
     return `<div class="gb-weapon">
       <div class="gb-head">${select}<span class="gb-dm">DM ${this._fmt(ShipBattle._sum(parts))}</span></div>
       <div class="gb-parts">${parts.map(p => `<span>${this._esc(p[0])} <b>${this._fmt(p[1])}</b></span>`).join('')}
@@ -204,11 +221,10 @@ const CombatPage = {
         ${fire.auto ? `<button class="gb-btn${this._burst ? '' : ' active'}" data-act="burst:0" aria-pressed="${!this._burst}">Einzel</button>
         <button class="gb-btn${this._burst ? ' active' : ''}" data-act="burst:1" aria-pressed="${this._burst}">Feuerstoß ${fire.auto}</button>` : ''}
         <button class="gb-btn gb-btn-primary" data-act="attack:${key}"${mag && ammo < fire.shots ? ' disabled' : ''}>Angriff würfeln</button>
-        <button class="gb-btn" data-act="damage:${key}"${dmg ? '' : ' disabled'}>Schaden ${this._esc(item.damage || '–')}${dmg && fire.bonus ? ` +${fire.bonus}` : ''}</button>
+        <button class="gb-btn" data-act="damage:${key}"${dmg ? '' : ' disabled'}>Schaden ${this._esc(item.damage || '–')}${dmg && extra ? ` ${this._fmt(extra)}` : ''}</button>
       </div>
       ${this._renderRoll(this._key(item))}
       ${group.id === 'ranged' ? this._renderAmmo(item, key, ammo, mag) : ''}
-      ${recoil ? `<div class="combat-recoil-warn">⚠ Recoil: −${recoil} Initiative (Heft ${heft} > STR-DM ${this._fmtDM(strDM)})</div>` : ''}
     </div>`;
   },
 
@@ -225,10 +241,21 @@ const CombatPage = {
   // ── Strahlung + Helden XP ────────────────────────────────────────────────
 
   _radLevel(dose) {
-    if (dose >= 600) return { cls: 'rad-red',    label: 'Lebensbedrohlich'       };
-    if (dose >= 200) return { cls: 'rad-orange',  label: 'Ernstzunehmend'         };
-    if (dose >= 100) return { cls: 'rad-yellow',  label: 'Leichte Symptome möglich' };
-    return               { cls: 'rad-green',   label: 'Unbedenklich'            };
+    if (dose > 800) return { cls: 'rad-red',    end: 4, label: 'END dauerhaft −4' };
+    if (dose > 500) return { cls: 'rad-red',    end: 3, label: 'END dauerhaft −3' };
+    if (dose > 300) return { cls: 'rad-orange', end: 2, label: 'END dauerhaft −2' };
+    if (dose > 150) return { cls: 'rad-yellow', end: 1, label: 'END dauerhaft −1' };
+    return                 { cls: 'rad-green',  end: 0, label: 'keine Dauerfolgen' };
+  },
+
+  // Sofortige Wirkung einer einzelnen Dosis
+  _radImmediate(dose) {
+    if (dose > 800) return '8W6 Schaden, innere Blutungen';
+    if (dose > 500) return '6W6 Schaden, Unfruchtbarkeit';
+    if (dose > 300) return '4W6 Schaden, Haarausfall';
+    if (dose > 150) return '2W6 Schaden';
+    if (dose > 50)  return '1W6 Schaden, Übelkeit (−1 auf alle Proben bis zur Behandlung)';
+    return 'keine Wirkung';
   },
 
   _renderExtras(character) {
@@ -254,16 +281,23 @@ const CombatPage = {
     const status = this._statusBanner(str, dex, end);
     const armors = this._armor(character);
     const init   = this._initiative(character);
+    const [initLabel, initDm] = this._initAttr(character);
 
     return `<div class="gb-page kb-page">
       <div class="kb-init">
         <label class="kb-init-label" for="combatInitVal">Initiative</label>
         <input type="number" class="kb-init-val" id="combatInitVal" value="${init ?? ''}" placeholder="–">
-        <button class="gb-btn gb-btn-primary" data-act="init-roll">Würfeln (DEX ${this._fmt(dex.dm)})</button>
-        <button class="gb-btn" data-act="init:-2">Reaktion −2</button>
+        <button class="gb-btn gb-btn-primary" data-act="init-roll">Würfeln (${initLabel} ${this._fmt(initDm)})</button>
         <button class="gb-btn" data-act="init:-1" aria-label="Initiative verringern">−</button>
         <button class="gb-btn" data-act="init:1" aria-label="Initiative erhöhen">+</button>
         <span class="combat-status combat-status-${status.cls}">${status.text}</span>
+      </div>
+      <div class="kb-init">
+        <button class="gb-btn" data-act="react">Reaktion</button>
+        <span class="gb-hint" aria-live="polite">${this._reactions
+          ? `<b>DM −${this._reactions}</b> auf alle Aktionen in deinem nächsten Zug`
+          : 'Ausweichen oder Parieren: je DM −1 auf deine nächsten Aktionen'}</span>
+        ${this._reactions ? '<button class="gb-btn" data-act="react-end">Zug beendet</button>' : ''}
       </div>
       <div class="gb">
         <div class="gb-col"><div class="gb-panel">
@@ -376,13 +410,22 @@ const CombatPage = {
       case 'attr':      this._change(c => this._setAttr(c, a, this._getAttr(c, a).current + parseInt(b))); break;
       case 'wound':     this._showWound(); break;
       case 'init':      this._setInitiative((this._initiative(char) ?? 0) + parseInt(a)); break;
-      case 'init-roll': this._setInitiative(this._d6() + this._d6() + this._getAttr(char, 'dexterity').dm); break;
+      case 'init-roll': {
+        const dice = this._d6() + this._d6(), [label, dm] = this._initAttr(char);
+        this._reactions = 0; // neuer Kampf
+        this._setInitiative(dice + dm - ShipBattle._TARGET);
+        App.showStatus(`Wurf ${dice}, ${label} ${this._fmt(dm)}, minus ${ShipBattle._TARGET}`, 'success');
+        break;
+      }
+      case 'react':     this._reactions++; this._refresh(); break;
+      case 'react-end': this._reactions = 0; this._refresh(); break;
       case 'other':     this._otherDm = Math.max(-20, Math.min(20, this._otherDm + parseInt(a))); this._refresh(); break;
       case 'burst':     this._burst = a === '1'; this._refresh(); break;
       case 'attack': {
         const item = this._item(char, rest);
         if (!item || this._roll?.rolling) break;
-        const roll = this._rollDice(rest, 2, { dm: ShipBattle._sum(this._attackParts(item, char)), label: 'Angriff' });
+        const roll = this._rollDice(rest, 2, { dm: ShipBattle._sum(this._attackParts(item, char)), label: 'Angriff', attack: true });
+        this._effect = { key: rest, value: roll.effect };
         if (item.type !== 'melee' && parseInt(item.ammo) > 0) {
           const shots = this._fire(item).shots;
           this._changeItem(rest, i => { i.ammo = Math.max(0, parseInt(i.ammo) - shots); });
@@ -394,8 +437,9 @@ const CombatPage = {
         const item = this._item(char, rest);
         const dmg  = ShipBattle._parseDamage(item?.damage);
         if (!dmg || this._roll?.rolling) break;
-        const bonus = item.type === 'melee' ? 0 : this._fire(item).bonus;
-        this._animate(this._rollDice(rest, dmg.count, { dm: dmg.mod + bonus, mult: dmg.mult, label: 'Schaden' }));
+        const roll = this._rollDice(rest, dmg.count, { dm: dmg.mod, mult: dmg.mult, plus: this._damageExtras(item, char), label: 'Schaden' });
+        this._effect = null; // gilt nur für einen Schadenswurf
+        this._animate(roll);
         break;
       }
       case 'ammo': {
@@ -433,9 +477,9 @@ const CombatPage = {
   // ── Dialoge ──────────────────────────────────────────────────────────────
 
   _showWound() {
-    let wantStr = null; // gewählter STR-Anteil am Überschuss, null = ausgewogen
+    let target = null; // gewähltes Attribut für den Überschuss, null = Vorgabe
     const num  = (o, id) => Math.max(0, parseInt(o.querySelector(id).value) || 0);
-    const calc = o => this._calcWound(window.currentCharacter, num(o, '#kbDamage'), num(o, '#kbAp'), wantStr);
+    const calc = o => this._calcWound(window.currentCharacter, num(o, '#kbDamage'), num(o, '#kbAp'), target);
     const show = o => {
       const char = window.currentCharacter;
       const c    = calc(o);
@@ -449,7 +493,11 @@ const CombatPage = {
         ${row('endurance')}${c.rest ? `, ${row('strength')}, ${row('dexterity')}` : ''}<br>Danach: <b>${state.text}</b>`;
       const split = o.querySelector('.kb-split');
       split.hidden = !c.rest;
-      split.querySelector('b').textContent = `STR −${c.loss.strength}, DEX −${c.loss.dexterity}`;
+      split.querySelectorAll('[data-dlg]').forEach(b => {
+        const on = b.dataset.dlg === c.target;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on);
+      });
     };
     ShipBattle._dialog('Treffer einstecken', `
       <div class="gb-fields gb-fields-2">
@@ -457,8 +505,8 @@ const CombatPage = {
         <label>AP<input id="kbAp" type="number" inputmode="numeric" min="0" placeholder="0"></label>
       </div>
       <div class="gb-calc" aria-live="polite"></div>
-      <div class="kb-split" hidden><span class="gb-hint">END ist aufgebraucht. Verteile den Rest:</span>
-        <div class="gb-row"><button class="gb-btn" data-dlg="str">Mehr auf STR</button><b></b><button class="gb-btn" data-dlg="dex">Mehr auf DEX</button></div></div>
+      <div class="kb-split" hidden><span class="gb-hint">END ist aufgebraucht. Der Rest geht auf:</span>
+        <div class="gb-row"><button class="gb-btn" data-dlg="strength">STR</button><button class="gb-btn" data-dlg="dexterity">DEX</button></div></div>
       <div class="traits-actions">
         <button class="btn-secondary" data-dlg="close">Abbrechen</button>
         <button class="btn-danger gb-btn-default" data-dlg="apply">Verbuchen</button>
@@ -466,8 +514,7 @@ const CombatPage = {
     (act, o) => {
       const c = calc(o);
       if (act !== 'apply') {
-        wantStr = c.loss.strength + (act === 'str' ? 1 : -1);
-        wantStr = calc(o).loss.strength; // auf das Mögliche begrenzen
+        target = act;
         show(o);
         return;
       }
@@ -481,20 +528,33 @@ const CombatPage = {
   },
 
   _showRadiation() {
+    const armor = Math.max(0, ...this._armor(window.currentCharacter).map(a => parseInt(a.rad) || 0));
+    const num   = (o, id) => Math.max(0, parseInt(o.querySelector(id).value) || 0);
+    const net   = o => Math.max(0, num(o, '#kbRad') - num(o, '#kbRadArmor'));
     ShipBattle._dialog('Strahlungsdosis', `
-      <div class="gb-fields gb-fields-1"><label>Neue Dosis (Rad)<input id="kbRad" type="number" inputmode="numeric" min="0" placeholder="0"></label></div>
-      <p class="gb-hint">Wird zur bisherigen Dosis von ${window.currentCharacter.radiationDose || 0} Rad addiert.</p>
+      <div class="gb-fields gb-fields-2">
+        <label>Neue Dosis (Rad)<input id="kbRad" type="number" inputmode="numeric" min="0" placeholder="0"></label>
+        <label>Schutz (Rad)<input id="kbRadArmor" type="number" inputmode="numeric" min="0" value="${armor}"></label>
+      </div>
+      <div class="gb-calc" aria-live="polite"></div>
       <div class="traits-actions">
         <button class="btn-secondary" data-dlg="reset">Auf 0 setzen</button>
         <button class="btn-secondary" data-dlg="close">Abbrechen</button>
         <button class="btn-primary gb-btn-default" data-dlg="add">Hinzufügen</button>
       </div>`,
     (act, o) => {
-      const val = Math.max(0, parseInt(o.querySelector('#kbRad').value) || 0);
-      if (act === 'add' && !val) { o.querySelector('#kbRad').focus(); return; }
+      const val = net(o);
+      if (act === 'add' && !num(o, '#kbRad')) { o.querySelector('#kbRad').focus(); return; }
       if (act === 'reset' && !confirm('Strahlungsdosis wirklich auf 0 zurücksetzen?')) return;
       ShipBattle._closeDialog();
+      if (act === 'add' && !val) { App.showStatus('Der Schutz hat alles abgefangen', 'success'); return; }
       this._change(c => { c.radiationDose = act === 'reset' ? 0 : (c.radiationDose || 0) + val; });
+    },
+    o => {
+      const old  = window.currentCharacter.radiationDose || 0, dose = net(o);
+      const more = this._radLevel(old + dose).end - this._radLevel(old).end;
+      o.querySelector('.gb-calc').innerHTML = `Dosis ${old} → <b>${old + dose}</b> Rad<br>Sofort: ${this._radImmediate(dose)}
+        ${more ? `<br>Dauerhaft: END −${more}. Trage das im Reiter Attribute beim Wert ein.` : ''}`;
     });
   },
 

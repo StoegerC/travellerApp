@@ -39,8 +39,7 @@ const AttributesPage = {
     [/^(Broker|Carouse|Deception|Diplomat|Leadership|Persuade|Steward|Streetwise)/, 'socialStatus'],
   ],
 
-  _UNTRAINED: -3,
-  _JACK: 'Jack-of-All-Trades',
+  _UNTRAINED: TravellerSkills.UNTRAINED,
 
   _esc(s) {
     return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -130,7 +129,7 @@ const AttributesPage = {
     const val    = k => this._attr(character, k).max;
     const learned = skills.filter(s => this._level(s) >= 0), rest = skills.filter(s => this._level(s) < 0);
     const grid    = items => `<div class="at-skills${App.editMode ? ' at-skills-edit' : ''}">
-      ${items.map(s => App.editMode ? this._skillEdit(s) : this._skillBtn(s)).join('')}</div>`;
+      ${items.map(s => App.editMode ? this._skillEdit(s) : this._skillBtn(character, s)).join('')}</div>`;
     return `<section class="gb-panel">
       <div class="gb-head"><h3>Skills</h3><span class="at-limit">${this._limitHtml(used, val('education'), val('intelligence'))}</span></div>
       <div class="gb-row at-search">
@@ -145,10 +144,11 @@ const AttributesPage = {
     </section>`;
   },
 
-  _skillBtn(s) {
-    const lvl = this._level(s);
+  // Ungelernte Spezialisierungen einer gelernten Gruppe zeigen ihre 0
+  _skillBtn(character, s) {
+    const lvl = this._level(s), used = TravellerSkills.level(character, s.name);
     return `<button class="at-skill${lvl < 0 ? ' at-skill-off' : ''}" data-act="skill:${this._esc(s.name)}" data-name="${this._esc(s.name.toLowerCase())}">
-      <span>${this._esc(s.name)}</span>${lvl < 0 ? '' : `<b>${lvl}</b>`}</button>`;
+      <span>${this._esc(s.name)}</span>${used < 0 ? '' : `<b>${used}</b>`}</button>`;
   },
 
   _skillEdit(s) {
@@ -240,12 +240,7 @@ const AttributesPage = {
   _checkParts(character) {
     const { skill, attr, mod } = this._check;
     const parts = [[this._SHORT[attr], this._attr(character, attr).dm]];
-    if (skill) {
-      const lvl = this._level(this._findSkill(character, skill));
-      parts.unshift(lvl < 0 ? ['Ungelernt', lvl] : [skill, lvl]);
-      const jack = this._level(this._findSkill(character, this._JACK));
-      if (lvl < 0 && jack > 0) parts.splice(1, 0, [this._JACK, Math.min(jack, -lvl)]);
-    }
+    if (skill) parts.unshift(...TravellerSkills.dmParts(character, skill));
     if (mod) parts.push(['Modifikator', mod]);
     return parts;
   },

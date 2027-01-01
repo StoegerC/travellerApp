@@ -7,7 +7,7 @@
  *   turn       { id, round, phase } | fehlt = kein Gefecht
  *   range      0–6, rangeDm number[7] | fehlt = Vorgabe
  *   thrustMove, thrustEvade, aidDm, leadDm, ewDm   gelten für die laufende Runde
- *   sensorLock boolean
+ *   sensorLock boolean, repair { [System]: { level, rounds, last } }
  * ship.salvos[] sind Raketen im Flug (impact = Runde des Einschlags),
  * ship.battleLog[] das Protokoll; beide tragen die battleId aus turn.id.
  * Jeder Schlüssel wird beim Abgleich einzeln gemerged (SyncMerge.stampShip),
@@ -15,9 +15,9 @@
  */
 const ShipBattle = {
   _RANGES: ['Anliegend', 'Nah', 'Kurz', 'Mittel', 'Weit', 'Sehr weit', 'Entfernt'],
-  // Vorgabewerte, noch nicht mit dem Regelbuch abgeglichen → im Tab anpassbar
+  // Vorgabe nach Explorer's Edition S. 53, im Tab anpassbar
   _RANGE_DM: [0, 0, 1, 0, -2, -4, -6],
-  // Flugzeit von Raketen in Runden je Entfernung, ebenfalls nur Vorgabe
+  // Flugzeit von Raketen in Runden je Entfernung, noch nicht mit dem Regelbuch abgeglichen
   _FLIGHT: [1, 1, 1, 1, 2, 4, 8],
   _CRIT_LOCATION: {
     2: 'sensors', 3: 'power-plant', 4: 'fuel', 5: 'weapons', 6: 'armour', 7: 'hull',
@@ -46,12 +46,15 @@ const ShipBattle = {
   ],
   _ROUND_KEYS: ['thrustMove', 'thrustEvade', 'aidDm', 'leadDm', 'ewDm'],
   _POLL_MS: 4000,
+  _TARGET: 8,         // Zielwert einer normalen Probe, Effekt = Ergebnis − 8
+  _LOCK_DM: 2,        // Sensor Lock
 
   _station: null,     // gerade angezeigte Station (nur dieses Gerät)
   _seenTurn: null,    // zuletzt gerenderte Runde/Phase, erkennt Wechsel
   _pollTimer: null,
   _otherDm: 0,        // flüchtig: sonstige Umstände
-  _bonusDie: false,   // flüchtig: Zusatzwürfel aus anderer Quelle als Sensor Lock
+  _bonusDie: false,   // flüchtig: Zusatzwürfel
+  _effect: null,      // { key, value } des letzten Angriffs, geht in den nächsten Schadenswurf
   _roll: null,        // { key, dice, drop, dm, total, label, rolling }
 
   _esc(s) { return ShipPage._esc(s); },
@@ -90,7 +93,7 @@ const ShipBattle = {
   _attackParts(ship, w, char) {
     const skillName = ['bay', 'spinal'].includes(w.type) ? 'Gunner: Capital' : 'Gunner: Turret';
     const parts = [
-      this._skillPart(char, skillName),
+      ...TravellerSkills.dmParts(char, skillName),
       this._attrPart(char, 'dexterity'),
     ];
     if (parseInt(w.dm)) parts.push(['Waffe', parseInt(w.dm)]);
@@ -98,18 +101,20 @@ const ShipBattle = {
     if (!this._isLauncher(w) && !/spe[zc]ial/i.test(w.range || '')) parts.push(['Entfernung', this._rangeDm(ship)[this._range(ship)]]);
     if (this._val(ship, 'aidDm'))  parts.push(['Pilot', this._val(ship, 'aidDm')]);
     if (this._val(ship, 'leadDm')) parts.push(['Führung', this._val(ship, 'leadDm')]);
+    if (ship.battle?.sensorLock)   parts.push(['Sensor Lock', this._LOCK_DM]);
     if (this._otherDm) parts.push(['Weitere', this._otherDm]);
     return parts;
   },
 
   _val(ship, key) { return ship.battle?.[key] || 0; },
   _sum(parts) { return parts.reduce((s, p) => s + p[1], 0); },
-  _hasBonusDie(ship) { return this._bonusDie || !!ship.battle?.sensorLock; },
 
-  _skillPart(char, name) {
-    const skill = (char.skills || []).find(s => s.name === name && !s._deleted);
-    return [name, skill ? parseInt(skill.level) || 0 : -3];
+  // Effekt des letzten Angriffs mit dieser Waffe. Ein Fehlschlag zieht nichts ab:
+  // dann trifft der Angriff nur, wenn der Spielleiter ihn leichter macht.
+  _effectPart(key) {
+    return this._effect?.key === key && !this._roll?.rolling ? [['Effekt', Math.max(0, this._effect.value)]] : [];
   },
+
   _attrPart(char, key) { return [Mgt2System.characteristicLabels[key], CombatPage._getAttr(char, key).dm]; },
 
   // Schub aus dem Freitext „M-Antrieb“ („2G“, „Thrust 4“); null = unbekannt
@@ -123,16 +128,41 @@ const ShipBattle = {
     const pilot = tons > 5000 ? 'Pilot: Capital Ships' : tons && tons < 100 ? 'Pilot: Small Craft' : 'Pilot: Spacecraft';
     const ew    = this._val(ship, 'ewDm');
     return {
-      pilot:      { label: 'Pilotenprobe', parts: [this._skillPart(char, pilot), this._attrPart(char, 'dexterity')] },
-      sensors:    { label: 'Sensorprobe',  parts: [this._skillPart(char, 'Electronics: Sensors'), this._attrPart(char, 'intelligence'), ...(ew ? [['EW', ew]] : [])] },
-      tactics:    { label: 'Taktikprobe',  parts: [this._skillPart(char, 'Tactics: Naval'), this._attrPart(char, 'intelligence')] },
-      leadership: { label: 'Führungsprobe', parts: [this._skillPart(char, 'Leadership'), this._attrPart(char, 'socialStatus')] },
+      pilot:      { label: 'Pilotenprobe', parts: [...TravellerSkills.dmParts(char, pilot), this._attrPart(char, 'dexterity')] },
+      sensors:    { label: 'Sensorprobe',  parts: [...TravellerSkills.dmParts(char, 'Electronics: Sensors'), this._attrPart(char, 'intelligence'), ...(ew ? [['EW', ew]] : [])] },
+      tactics:    { label: 'Taktikprobe',  parts: [...TravellerSkills.dmParts(char, 'Tactics: Naval'), this._attrPart(char, 'intelligence')] },
+      leadership: { label: 'Führungsprobe', parts: [...TravellerSkills.dmParts(char, 'Leadership'), this._attrPart(char, 'socialStatus')] },
     };
   },
 
-  _repairCheck(char, key) {
-    const skill = { 'm-drive': 'Engineer: M-Drive', 'j-drive': 'Engineer: J-Drive', 'power-plant': 'Engineer: Power Plant' }[key] || 'Mechanic';
-    return { label: 'Reparatur', parts: [this._skillPart(char, skill), this._attrPart(char, 'education')] };
+  // Engineer + INT oder EDU, minus Schwere, +1 je weiterer Runde am selben Schaden.
+  // Für Systeme ohne eigene Spezialisierung zählt die beste vorhandene.
+  _ENGINEER: {
+    'm-drive': 'Engineer: M-Drive', 'j-drive': 'Engineer: J-Drive',
+    'power-plant': 'Engineer: Power Plant', crew: 'Engineer: Life Support',
+  },
+  _repairCheck(ship, char, key) {
+    const skill  = this._ENGINEER[key] || Object.values(this._ENGINEER)
+      .reduce((a, b) => TravellerSkills.dm(char, b) > TravellerSkills.dm(char, a) ? b : a);
+    const int    = this._attrPart(char, 'intelligence'), edu = this._attrPart(char, 'education');
+    const worked = this._repairRounds(ship, key);
+    return { label: 'Reparatur', parts: [
+      ...TravellerSkills.dmParts(char, skill), int[1] > edu[1] ? int : edu,
+      ['Schwere', -this._critLevel(ship, key)], ...(worked ? [['Vorarbeit', worked]] : []),
+    ] };
+  },
+
+  // Runden, in denen schon an diesem Schaden gearbeitet wurde. Ein neuer Treffer
+  // auf das System ändert die Stufe, dann beginnt die Arbeit von vorn.
+  _repairRounds(ship, key) {
+    const r = ship.battle?.repair?.[key], turn = ship.battle?.turn;
+    if (!r || r.level !== this._critLevel(ship, key)) return 0;
+    return r.rounds - (turn && r.last === turn.round ? 1 : 0);
+  },
+
+  _countRepair(ship, key) {
+    const entry = { level: this._critLevel(ship, key), rounds: this._repairRounds(ship, key) + 1, last: ship.battle?.turn?.round ?? null };
+    ship.battle = { ...ship.battle, repair: { ...ship.battle?.repair, [key]: entry } };
   },
 
   _myRoles(ship, char) { return ship.crewRoles?.[char.id]?.roles || []; },
@@ -301,13 +331,13 @@ const ShipBattle = {
       return '<h3 class="gb-title">Beschädigte Systeme</h3><p class="gb-hint">Alles in Ordnung. Beschädigte Systeme erscheinen hier von selbst.</p>';
     }
     return '<h3 class="gb-title">Beschädigte Systeme</h3>' + broken.map(s => this._renderCheck(`repair-${s.key}`,
-      { ...this._repairCheck(char, s.key), title: `${s.label}, Stufe ${this._critLevel(ship, s.key)}` },
+      { ...this._repairCheck(ship, char, s.key), title: `${s.label}, Stufe ${this._critLevel(ship, s.key)}` },
       `<button class="gb-btn" data-act="fixed:${s.key}">Ist repariert</button>`)).join('');
   },
 
   _renderSensors(ship, char) {
     const lock = !!ship.battle?.sensorLock;
-    return `<div class="gb-item"><div><b>Sensor Lock</b><br><span class="gb-hint">Gibt dem Schützen einen Bonuswürfel</span></div>
+    return `<div class="gb-item"><div><b>Sensor Lock</b><br><span class="gb-hint">Gibt Angriffen auf das Ziel DM +${this._LOCK_DM}</span></div>
         <button class="gb-btn${lock ? ' active' : ''}" data-act="lock" aria-pressed="${lock}">${lock ? 'Aktiv' : 'Inaktiv'}</button></div>
       ${this._renderStep(ship, 'ewDm', 'EW-DM', 'Elektronische Kriegsführung, geht in die Sensorprobe', true)}
       ${this._renderCheck('sensors', this._checks(ship, char).sensors)}`;
@@ -390,13 +420,14 @@ const ShipBattle = {
     const ammo   = parseInt(w.ammo) || 0;
     const id     = this._esc(w.id);
     const launch = this._isLauncher(w) && !!ship.battle?.turn;
+    const extra  = this._sum(this._effectPart(w.id));
     return `<div class="gb-weapon">
       <div class="gb-head"><h4>${this._esc(w.name || '–')}</h4><span class="gb-dm">DM ${this._fmt(this._sum(parts))}</span></div>
       <div class="gb-parts">${parts.map(p => `<span>${this._esc(p[0])} <b>${this._fmt(p[1])}</b></span>`).join('')}
-        ${this._hasBonusDie(ship) ? `<span>${ship.battle?.sensorLock ? 'Sensor Lock: ' : ''}3 Würfel, beste 2</span>` : ''}${w.range ? `<span>Reichweite ${this._esc(w.range)}</span>` : ''}${w.traits ? `<span>${this._esc(w.traits)}</span>` : ''}</div>
+        ${this._bonusDie ? '<span>3 Würfel, beste 2</span>' : ''}${w.range ? `<span>Reichweite ${this._esc(w.range)}</span>` : ''}${w.traits ? `<span>${this._esc(w.traits)}</span>` : ''}</div>
       <div class="gb-row">
         <button class="gb-btn gb-btn-primary" data-act="${launch ? 'launch' : 'attack'}:${id}"${hasMag && ammo < 1 ? ' disabled' : ''}>${launch ? 'Salve starten' : 'Angriff würfeln'}</button>
-        ${launch ? '' : `<button class="gb-btn" data-act="damage:${id}"${dmg ? '' : ' disabled'}>Schaden ${this._esc(w.damage || '–')}</button>`}
+        ${launch ? '' : `<button class="gb-btn" data-act="damage:${id}"${dmg ? '' : ' disabled'}>Schaden ${this._esc(w.damage || '–')}${dmg && extra ? ` ${this._fmt(extra)}` : ''}</button>`}
         ${hasMag ? `<span class="gb-step"><span>Munition</span>
           <button class="gb-btn" data-act="ammo:${id}:-1" aria-label="Munition verringern">−</button>
           <b>${ammo}</b><small>/ ${this._esc(w.ammoMax)}</small>
@@ -412,8 +443,8 @@ const ShipBattle = {
     const dice = r.dice.map((d, i) =>
       `<span class="die-chip${r.rolling ? ' rolling' : ''}${!r.rolling && i === r.drop ? ' gb-die-drop' : ''}">${d}</span>`).join('');
     return `<div class="gb-roll" aria-live="polite">${dice}${r.rolling ? '' :
-      `${r.dm ? `<span>${this._fmt(r.dm)}</span>` : ''}${r.mult > 1 ? `<span>× ${r.mult}</span>` : ''}
-       <strong>= ${r.total}</strong><span class="gb-hint">${r.label}</span>`}</div>`;
+      `${r.dm ? `<span>${this._fmt(r.dm)}</span>` : ''}${r.mult > 1 ? `<span>× ${r.mult}</span>` : ''}${r.plus.map(p => `<span>${p[0]} ${this._fmt(p[1])}</span>`).join('')}
+       <strong>= ${r.total}</strong><span class="gb-hint">${r.label}${r.effect === null ? '' : `, Effekt ${this._fmt(r.effect)}`}</span>`}</div>`;
   },
 
   // ── Aktionen ─────────────────────────────────────────────────────────────
@@ -469,23 +500,27 @@ const ShipBattle = {
 
   _weapon(ship, id) { return (ship.weapons || []).find(w => w.id === id && !w._deleted); },
 
-  _startRoll(key, count, { dm = 0, mult = 1, dropLowest = false, label, what = label, change = null }) {
+  _startRoll(key, count, { what, change = null, ...opts }) {
     if (this._roll?.rolling) return;
-    const roll = this._rollDice(key, count, { dm, mult, dropLowest, label });
+    const roll = this._rollDice(key, count, opts);
+    if (opts.attack) this._effect = { key, value: roll.effect };
+    else if (opts.plus) this._effect = null; // gilt nur für einen Schadenswurf
     // Ergebnis steht schon fest: Protokoll (und z.B. Munition) in einem Schritt
     // speichern. Reine Würfe sind kein eigener Undo-Schritt.
     if (change || window.currentCharacter && this.isActive(window.currentCharacter)) {
-      this._change(s => { change?.(s); this._log(s, `${what}: ${roll.total}`, !change); }, !!change);
+      this._change(s => { change?.(s); this._log(s, `${what || opts.label}: ${roll.total}`, !change); }, !!change);
     }
     this._animate(roll);
   },
 
   // Auch von CombatPage genutzt (dort als eigene Methoden eingehängt)
-  _rollDice(key, count, { dm = 0, mult = 1, dropLowest = false, label }) {
+  // plus: Zuschläge nach dem Multiplikator; attack: Effekt mit ausweisen
+  _rollDice(key, count, { dm = 0, mult = 1, plus = [], dropLowest = false, label, attack = false }) {
     const dice  = Array.from({ length: count }, () => this._d6());
     const drop  = dropLowest ? dice.indexOf(Math.min(...dice)) : -1;
     const sum   = dice.reduce((s, d, i) => s + (i === drop ? 0 : d), 0);
-    return { key, dice, drop, dm, mult, total: (sum + dm) * mult, label, rolling: false };
+    const raw   = (sum + dm) * mult + ShipBattle._sum(plus);
+    return { key, dice, drop, dm, mult, plus, total: raw, effect: attack ? raw - ShipBattle._TARGET : null, label, rolling: false };
   },
 
   _animate(roll) {
@@ -554,9 +589,9 @@ const ShipBattle = {
         this._refresh();
         break;
       case 'check': {
-        const check = a.startsWith('repair-') ? this._repairCheck(char, a.slice(7)) : this._checks(ship, char)[a];
+        const check = a.startsWith('repair-') ? this._repairCheck(ship, char, a.slice(7)) : this._checks(ship, char)[a];
         if (check) this._startRoll(a, 2, { dm: this._sum(check.parts), label: check.label,
-          what: a.startsWith('repair-') ? `Reparaturversuch ${this._sysLabel(a.slice(7))}` : check.label });
+          ...(a.startsWith('repair-') && { what: `Reparaturversuch ${this._sysLabel(a.slice(7))}`, change: s => this._countRepair(s, a.slice(7)) }) });
         break;
       }
       case 'other':      this._otherDm = Math.max(-20, Math.min(20, this._otherDm + parseInt(a))); this._refresh(); break;
@@ -574,15 +609,15 @@ const ShipBattle = {
         const w = this._weapon(ship, a);
         if (!w || this._roll?.rolling) break;
         const dm    = this._sum(this._attackParts(ship, w, char));
-        const bonus = this._hasBonusDie(ship);
-        this._startRoll(a, bonus ? 3 : 2, { dm, dropLowest: bonus, label: 'Angriff', what: `Angriff mit ${w.name}`,
+        const bonus = this._bonusDie;
+        this._startRoll(a, bonus ? 3 : 2, { dm, dropLowest: bonus, attack: true, label: 'Angriff', what: `Angriff mit ${w.name}`,
           change: this._hasMag(w) ? s => this._addAmmo(s, a, -1) : null });
         break;
       }
       case 'damage': {
         const w   = this._weapon(ship, a);
         const dmg = this._parseDamage(w?.damage);
-        if (dmg) this._startRoll(a, dmg.count, { dm: dmg.mod, mult: dmg.mult, label: 'Schaden', what: `Schaden mit ${w.name}` });
+        if (dmg) this._startRoll(a, dmg.count, { dm: dmg.mod, mult: dmg.mult, plus: this._effectPart(a).filter(p => p[1]), label: 'Schaden', what: `Schaden mit ${w.name}` });
         break;
       }
       case 'launch':     this._showLaunch(ship, a); break;
@@ -593,7 +628,7 @@ const ShipBattle = {
         if (!w) break;
         const what = `${salvo.count} × ${salvo.name}`;
         if (name === 'salvo-attack') {
-          const bonus = this._hasBonusDie(ship);
+          const bonus = this._bonusDie;
           this._startRoll(a, bonus ? 3 : 2, { dm: this._sum(this._attackParts(ship, w, char)), dropLowest: bonus, label: 'Angriff', what: `Angriff ${what}` });
         } else {
           const dmg = this._parseDamage(w.damage);
@@ -737,6 +772,7 @@ const ShipBattle = {
         s.battle = this._resetRound(s.battle || {});
         delete s.battle.turn;
         delete s.battle.sensorLock;
+        delete s.battle.repair;
         this._clearBattleLists(s);
       });
       if (act === 'journal') {

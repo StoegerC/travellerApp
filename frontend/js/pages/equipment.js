@@ -161,10 +161,12 @@ const EquipmentPage = {
     }
     if (item.skill) {
       const sk = (character.skills || []).find(s => s.name === item.skill && !s._deleted);
-      const lv = sk ? parseInt(sk.level) || 0 : 0;
-      total += lv; hasValue = true;
+      const skillDm = App._system().skillDm;
+      total += skillDm ? skillDm(character, item.skill) : sk ? parseInt(sk.level) || 0 : 0;
+      hasValue = true;
     }
     if (!hasValue) return '–';
+    total += App._system().weaponDm?.(character, item) || 0;
     return total >= 0 ? `+${total}` : `${total}`;
   },
 
@@ -773,7 +775,7 @@ const EquipmentPage = {
       ['damage', 'Schaden', 'text', '3D6'], ['damageType', 'Art', 'text', 'P'],
     ];
     return {
-      melee:  [...weapon, ...common, ['traits', 'Traits', 'wide', 'Heft 1, Bulky']],
+      melee:  [...weapon, ...common, ['traits', 'Traits', 'wide', 'AP 2, Bulky']],
       ranged: [...weapon, ['range', 'Reichweite', 'text', '50/200'], ['magazine', 'Magazin', 'number'],
         ['ammo', 'Munition', 'number'], ['reserveMags', 'Reservemagazine', 'number'],
         ['ammoCost', `Preis je Magazin (${App._currency()})`, 'text'], ...common, ['traits', 'Traits', 'wide', 'Auto 3, AP 5']],

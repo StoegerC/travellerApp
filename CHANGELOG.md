@@ -9,6 +9,33 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ---
 
+## [3.74.0] – 2027-01-01
+
+### Geändert
+Regelwerte nach der Explorer's Edition (Apr 2024) abgeglichen, nur Traveller:
+- **Schaden enthält jetzt den Effekt des Angriffs** – nach einem Angriffswurf steht der Effekt
+  (Ergebnis − 8) dabei und geht in den nächsten Schadenswurf derselben Waffe ein, im Kampf und im
+  Gefechtsstand. Im Nahkampf kommt der STR-DM dazu. Raketen bleiben unverändert.
+- **Initiative** ist der Effekt einer DEX- oder INT-Probe, der bessere Wert zählt.
+- **Treffer einstecken** – was über END hinausgeht, trifft ganz STR oder DEX nach Wahl statt beide
+  anteilig. Bewusstlos ist man, sobald STR oder DEX auf 0 fällt.
+- **Strahlung** – neue Stufen (ab 151, 301, 501, 801 Rad) mit dauerhaftem END-Verlust. Der Dialog
+  zieht den Strahlenschutz der Rüstung ab und nennt die sofortige Wirkung.
+- **Sensor Lock** gibt Angriffen DM +2 statt eines Bonuswürfels.
+- **Schiffsreparatur** – Engineer + INT oder EDU, minus Schwere des Schadens, +1 je weiterer Runde
+  Arbeit am selben System.
+- **Reaktionen** (Ausweichen, Parieren) geben je DM −1 auf die Angriffe im nächsten eigenen Zug, bis
+  „Zug beendet“ getippt wird. Der Abzug von 2 auf die Initiative entfällt.
+- **Bulky** – unter STR 9 zählt die Differenz zwischen STR-DM und +1 als Malus auf jeden Angriff mit
+  der Waffe, im Kampf und in der Ausrüstung. Die Rückstoß-Warnung über „Heft“ entfällt.
+
+### Behoben
+- **Spezialisierungen** – wer z.B. „Gun Cbt: Slug“ gelernt hat, beherrscht die übrigen der Gruppe
+  auf Level 0 statt mit −3 zu würfeln (Ausnahme Profession). Gilt für Proben, Kampf, Gefechtsstand
+  und Ausrüstung. Jack-of-All-Trades mildert Ungelernt jetzt auch im Kampf und im Gefechtsstand.
+
+---
+
 ## [3.73.0] – 2027-01-01
 
 ### Neu
