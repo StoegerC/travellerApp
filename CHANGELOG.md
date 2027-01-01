@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.74.0] – 2027-01-01
+
 ### Geändert
 Regelwerte nach der Explorer's Edition (Apr 2024) abgeglichen, nur Traveller:
 - **Schaden enthält jetzt den Effekt des Angriffs** – nach einem Angriffswurf steht der Effekt
