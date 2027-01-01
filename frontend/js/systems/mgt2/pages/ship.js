@@ -391,18 +391,19 @@ const ShipPage = {
          </div>`
       : '';
 
-    let rows = items.map((c, i) => {
+    let rows = items.map(c => {
+      const id = this._esc(c.id);
       const rowProfit    = (parseFloat(c.currentValue) || 0) - (parseFloat(c.purchasePrice) || 0);
       const rowProfitCls = rowProfit > 0 ? 'fin-pos' : rowProfit < 0 ? 'fin-neg' : '';
-      const flags = `<td class="cg-flag-cell"><input type="checkbox" class="cg-hot"    data-idx="${i}" ${c.hot    ? 'checked' : ''} title="Heiße Ware"></td>
-        <td class="cg-flag-cell"><input type="checkbox" class="cg-hidden" data-idx="${i}" ${c.hidden ? 'checked' : ''} title="Versteckt"></td>`;
+      const flags = `<td class="cg-flag-cell"><input type="checkbox" class="cg-hot"    data-id="${id}" ${c.hot    ? 'checked' : ''} title="Heiße Ware"></td>
+        <td class="cg-flag-cell"><input type="checkbox" class="cg-hidden" data-id="${id}" ${c.hidden ? 'checked' : ''} title="Versteckt"></td>`;
       const actions = `<td class="cg-actions">
-          <button class="btn-info cg-sell" data-idx="${i}">Verkaufen</button>
-          <button class="btn-danger cg-del" data-idx="${i}">✕</button>
+          <button class="btn-info cg-sell" data-id="${id}">Verkaufen</button>
+          <button class="btn-danger cg-del" data-id="${id}">✕</button>
         </td>`;
 
       if (App.editMode) {
-        return `<tr>
+        return `<tr data-id="${id}">
           <td><input class="cg-name"     value="${this._esc(c.name)}" placeholder="Bezeichnung"></td>
           <td><input class="cg-weight"   type="number" min="0" step="0.1" value="${c.weight || 0}"></td>
           <td><input class="cg-purchase" type="number" min="0" value="${c.purchasePrice || 0}"></td>
@@ -645,9 +646,9 @@ const ShipPage = {
         <td class="sw-traits-cell">${this._esc(w.traits||'–')}</td>
         <td>${hasMag
           ? `<div class="ship-ammo-ctrl">
-               <button class="ship-ammo-btn" data-idx="${i}" data-delta="-1">−</button>
-               <span class="ship-ammo-disp" data-idx="${i}">${parseInt(w.ammo)||0}</span>
-               <button class="ship-ammo-btn" data-idx="${i}" data-delta="1">+</button>
+               <button class="ship-ammo-btn" data-delta="-1">−</button>
+               <span class="ship-ammo-disp">${parseInt(w.ammo)||0}</span>
+               <button class="ship-ammo-btn" data-delta="1">+</button>
                <span class="ship-ammo-max">/ ${w.ammoMax}</span>
              </div>`
           : '–'}
@@ -748,21 +749,20 @@ const ShipPage = {
       rows = `<p class="fin-empty">Noch keine Transaktionen.</p>`;
     } else {
       list.forEach(t => {
-        const realIdx = f.transactions.indexOf(t);
         const amtCls  = t.amount >= 0 ? 'fin-pos' : 'fin-neg';
         rows += `<div class="fin-tx-row">
           <span class="fin-tx-date">${this._esc(t.ingameDate || '–')}</span>
           <span class="fin-tx-desc">${this._esc(t.description || '')}</span>
           <span class="fin-tx-amt ${amtCls}">${this._finFmtSigned(t.amount)}</span>
-          ${App.editMode ? `<button class="ship-fin-tx-edit" data-idx="${realIdx}" title="Transaktion bearbeiten">✎</button>` : ''}
-          <button class="ship-fin-tx-del" data-idx="${realIdx}">✕</button>
+          ${App.editMode ? `<button class="ship-fin-tx-edit" data-id="${this._esc(t.id)}" title="Transaktion bearbeiten">✎</button>` : ''}
+          <button class="ship-fin-tx-del" data-id="${this._esc(t.id)}">✕</button>
         </div>`;
       });
     }
 
     let recRows = '';
-    f.recurringItems.forEach((item, i) => {
-      if (item._deleted) return; // Index i bleibt roh (siehe data-idx-Nutzung)
+    f.recurringItems.forEach(item => {
+      if (item._deleted) return;
       const amtCls      = item.amount >= 0 ? 'fin-pos' : 'fin-neg';
       const intervalLbl = { monthly: 'Monatlich', bimonthly: 'Alle 2 Monate', semiannual: 'Alle 6 Monate', weekly: 'Wöchentlich', yearly: 'Jährlich' }[item.interval] || item.interval;
       recRows += `<div class="fin-rec-row">
@@ -770,17 +770,17 @@ const ShipPage = {
         <span class="fin-rec-interval">${intervalLbl}</span>
         <span class="fin-rec-amt ${amtCls}">${this._finFmtSigned(item.amount)}</span>
         <label class="fin-switch">
-          <input type="checkbox" class="ship-fin-rec-toggle" data-idx="${i}" ${item.isActive ? 'checked' : ''}>
+          <input type="checkbox" class="ship-fin-rec-toggle" data-id="${this._esc(item.id)}" ${item.isActive ? 'checked' : ''}>
           <span class="fin-switch-slider"></span>
         </label>
-        <button class="ship-fin-rec-del" data-idx="${i}">✕</button>
+        <button class="ship-fin-rec-del" data-id="${this._esc(item.id)}">✕</button>
       </div>`;
     });
     if (!recRows) recRows = `<p class="fin-empty">Keine wiederkehrenden Posten.</p>`;
 
     let debtCards = '';
-    f.debts.forEach((d, i) => {
-      if (d._deleted) return; // Index i bleibt roh (siehe data-idx-Nutzung)
+    f.debts.forEach(d => {
+      if (d._deleted) return;
       const paid = (d.totalAmount || 0) - (d.remainingAmount || 0);
       const pct  = d.totalAmount > 0 ? Math.min(100, Math.max(0, Math.round((paid / d.totalAmount) * 100))) : 0;
       const done = (d.remainingAmount || 0) <= 0;
@@ -791,7 +791,7 @@ const ShipPage = {
             <span class="fin-debt-name">${this._esc(d.name)}</span>
             ${d.creditor ? `<span class="fin-debt-creditor">${this._esc(d.creditor)}</span>` : ''}
           </div>
-          <button class="ship-fin-debt-del" data-idx="${i}">✕</button>
+          <button class="ship-fin-debt-del" data-id="${this._esc(d.id)}">✕</button>
         </div>
         <div class="fin-progress-track">
           <div class="fin-progress-fill" style="width:${pct}%"></div>
@@ -805,7 +805,7 @@ const ShipPage = {
         </div>
         ${done
           ? `<div class="fin-debt-done">✅ Abbezahlt</div>`
-          : `<button class="ship-fin-debt-pay" data-idx="${i}" data-payment="${d.monthlyPayment || 0}">
+          : `<button class="ship-fin-debt-pay" data-id="${this._esc(d.id)}" data-payment="${d.monthlyPayment || 0}">
                Rate zahlen (${this._finFmt(d.monthlyPayment || 0)})
              </button>`
         }
@@ -919,12 +919,12 @@ const ShipPage = {
     const overlay = document.createElement('div');
     overlay.className = 'fin-settle-overlay';
 
-    const rows = f.recurringItems.map((r, i) => {
-      if (r._deleted) return ''; // Index i bleibt roh (siehe data-idx-Nutzung)
+    const rows = f.recurringItems.map(r => {
+      if (r._deleted) return '';
       const lbl    = this._finIntervalLabel(r.interval);
       const amtCls = r.amount >= 0 ? 'fin-pos' : 'fin-neg';
       return `<label class="fin-settle-item${r.isActive ? '' : ' fin-settle-inactive'}">
-        <input type="checkbox" class="fin-settle-cb" data-idx="${i}" ${r.isActive ? 'checked' : ''}>
+        <input type="checkbox" class="fin-settle-cb" data-id="${this._esc(r.id)}" ${r.isActive ? 'checked' : ''}>
         <span class="fin-settle-desc">${this._esc(r.description)}</span>
         <span class="fin-settle-interval">${lbl}</span>
         <span class="fin-settle-amt ${amtCls}">${this._finFmtSigned(r.amount)}</span>
@@ -948,7 +948,7 @@ const ShipPage = {
     const updateTotal = () => {
       let income = 0, expense = 0;
       overlay.querySelectorAll('.fin-settle-cb:checked').forEach(cb => {
-        const r = f.recurringItems[parseInt(cb.dataset.idx)];
+        const r = this._byId(f.recurringItems, cb.dataset.id);
         if (!r) return;
         if (r.amount >= 0) income += r.amount; else expense += Math.abs(r.amount);
       });
@@ -969,12 +969,15 @@ const ShipPage = {
       const checked = Array.from(overlay.querySelectorAll('.fin-settle-cb:checked'));
       if (!checked.length) { window.alert('Keine Posten ausgewählt.'); return; }
       const ingameDate = overlay.querySelector('#shipSettleDate').value.trim();
+      // Frisch nachschlagen: der Kampagnen-Poll kann das Schiff ersetzt haben
+      const f = this._ship(char)?.finances;
+      if (!f) return;
       const now = Date.now();
       checked.forEach(cb => {
-        const r = f.recurringItems[parseInt(cb.dataset.idx)];
+        const r = this._byId(f.recurringItems, cb.dataset.id);
         if (!r) return;
         f.transactions.push({
-          id: 'stx-' + now + Math.random(),
+          id: this._newId('stx'),
           ingameDate,
           description: r.description,
           amount:      r.amount,
@@ -1002,119 +1005,147 @@ const ShipPage = {
     // Entscheidung in SyncMerge._mergeShip.
     const _before = JSON.stringify({ ...ship, updatedAt: undefined });
 
+    // Nur Felder übernehmen, die hier wirklich geändert wurden: in den anderen
+    // steht evtl. noch der Stand vor der Änderung eines Mitspielers.
+    const text = v => v.trim(), raw = v => v, int = v => parseInt(v) || 0;
+    const take = (key, id, parse) => {
+      const el = document.getElementById(id);
+      if (el && this._inputChanged(el, el.value)) ship[key] = parse(el.value);
+    };
+
     if (this._activeTab === 'info' && App.editMode) {
-      ship.name         = document.getElementById('si-name')?.value?.trim()   || ship.name;
-      ship.class        = document.getElementById('si-class')?.value?.trim()  || '';
-      ship.tl           = document.getElementById('si-tl')?.value             || '';
-      ship.tonnage      = document.getElementById('si-ton')?.value            || '';
-      ship.owner        = document.getElementById('si-owner')?.value?.trim()  || '';
-      ship.mDrive       = document.getElementById('si-mdrive')?.value?.trim() || '';
-      ship.jDrive       = document.getElementById('si-jdrive')?.value?.trim() || '';
-      ship.powerPlant   = document.getElementById('si-pp')?.value?.trim()     || '';
-      ship.computer     = document.getElementById('si-comp')?.value?.trim()   || '';
-      ship.sensors      = document.getElementById('si-sens')?.value?.trim()   || '';
-      ship.fuelMax      = parseInt(document.getElementById('si-fuel')?.value)    || 0;
-      ship.operatingCost= parseInt(document.getElementById('si-cost')?.value)    || 0;
-      ship.notes        = document.getElementById('si-notes')?.value          || '';
+      take('name',          'si-name',   v => v.trim() || ship.name);
+      take('class',         'si-class',  text);
+      take('tl',            'si-tl',     raw);
+      take('tonnage',       'si-ton',    raw);
+      take('owner',         'si-owner',  text);
+      take('mDrive',        'si-mdrive', text);
+      take('jDrive',        'si-jdrive', text);
+      take('powerPlant',    'si-pp',     text);
+      take('computer',      'si-comp',   text);
+      take('sensors',       'si-sens',   text);
+      take('fuelMax',       'si-fuel',   int);
+      take('operatingCost', 'si-cost',   int);
+      take('notes',         'si-notes',  raw);
     } else if (this._activeTab === 'status' && App.editMode) {
-      ship.hullCurrent      = parseInt(document.getElementById('ss-hcur')?.value)  || 0;
-      ship.hullMax          = parseInt(document.getElementById('ss-hmax')?.value)  || 0;
-      ship.structureCurrent = parseInt(document.getElementById('ss-scur')?.value)  || 0;
-      ship.structureMax     = parseInt(document.getElementById('ss-smax')?.value)  || 0;
-      ship.armor            = parseInt(document.getElementById('ss-acur')?.value)  || 0;
-      ship.armorBase        = parseInt(document.getElementById('ss-abase')?.value) || 0;
-      ship.fuelCurrent      = parseInt(document.getElementById('ss-fcur')?.value)  || 0;
-      ship.fuelMax          = parseInt(document.getElementById('ss-fmax')?.value)  || 0;
+      take('hullCurrent',      'ss-hcur',  int);
+      take('hullMax',          'ss-hmax',  int);
+      take('structureCurrent', 'ss-scur',  int);
+      take('structureMax',     'ss-smax',  int);
+      take('armor',            'ss-acur',  int);
+      take('armorBase',        'ss-abase', int);
+      take('fuelCurrent',      'ss-fcur',  int);
+      take('fuelMax',          'ss-fmax',  int);
     } else if (this._activeTab === 'weapons' && App.editMode) {
       const body = document.getElementById('shipWeaponBody');
-      if (body) {
-        // Zuordnung Zeile → Waffe über die id an der Zeile, nicht über die
-        // Position: nach dem Entfernen einer Zeile würden sonst alle folgenden
-        // Waffen id und Merkmale der jeweils vorherigen erben.
-        const byId = new Map((ship.weapons || []).map(w => [w.id, w]));
-        const now = new Date().toISOString();
-        const updated = Array.from(body.querySelectorAll('tr')).flatMap((tr, i) => {
-          const name = tr.querySelector('.sw-name')?.value?.trim();
-          if (!name) return [];
-          const ammoRaw    = tr.querySelector('.sw-ammo')?.value;
-          const ammoMaxRaw = tr.querySelector('.sw-ammomax')?.value;
-          // Neue Zeilen behalten ihre id auch über weitere Autosaves hinweg.
-          if (!tr.dataset.id) tr.dataset.id = 'swp-' + Date.now() + i;
-          const existing = byId.get(tr.dataset.id);
-          const item = {
-            id:      tr.dataset.id,
-            name,
-            type:    tr.querySelector('.sw-type')?.value   || 'turret',
-            damage:  tr.querySelector('.sw-dmg')?.value    || '',
-            dm:      parseInt(tr.querySelector('.sw-dm')?.value) || undefined,
-            range:   tr.querySelector('.sw-range')?.value  || '',
-            traits:  tr.querySelector('.sw-traits')?.value || '',
-            ammo:    ammoRaw    !== '' && ammoRaw    != null ? parseInt(ammoRaw)    : undefined,
-            ammoMax: ammoMaxRaw !== '' && ammoMaxRaw != null ? parseInt(ammoMaxRaw) : undefined,
-            details: existing?.details || '',
-            _deleted: false,
-            deletedAt: null,
-          };
-          return [this._stampUpdatedAt(item, existing?._deleted ? null : existing)];
-        });
-        // Zeilen, die aus der Tabelle entfernt wurden (✕-Button), als Tombstone
-        // erhalten statt komplett zu löschen, damit die Löschung über den
-        // Sync-Merge propagiert. Bereits vorhandene Tombstones bleiben
-        // unverändert, sonst käme die Waffe beim nächsten Merge zurück.
-        const survivingIds = new Set(updated.map(u => u.id));
-        const tombstoned = [...byId.values()]
-          .filter(w => !survivingIds.has(w.id))
-          .map(w => w._deleted ? w : { ...w, _deleted: true, deletedAt: now, updatedAt: now });
-        ship.weapons = [...updated, ...tombstoned];
-      }
+      const num  = (tr, cls) => { const v = parseInt(tr.querySelector(cls)?.value); return Number.isNaN(v) ? undefined : v; };
+      if (body) ship.weapons = this._saveRows(body, ship.weapons, '.sw-name', 'swp', (tr, existing) => ({
+        type:    tr.querySelector('.sw-type')?.value   || 'turret',
+        damage:  tr.querySelector('.sw-dmg')?.value    || '',
+        dm:      num(tr, '.sw-dm') || undefined,
+        range:   tr.querySelector('.sw-range')?.value  || '',
+        traits:  tr.querySelector('.sw-traits')?.value || '',
+        ammo:    num(tr, '.sw-ammo'),
+        ammoMax: num(tr, '.sw-ammomax'),
+        details: existing?.details || '',
+      }));
     } else if (this._activeTab === 'cargo' && App.editMode) {
-      ship.cargoCapacity = parseFloat(document.getElementById('cg-capacity')?.value) || 0;
+      take('cargoCapacity', 'cg-capacity', v => parseFloat(v) || 0);
       const body = document.getElementById('shipCargoBody');
-      if (body) {
-        // existing = exakt die Liste, aus der die Tabellenzeilen gerendert wurden
-        // (Tombstones ausgeblendet, siehe _renderCargo) — nötig, damit der
-        // Zeilenindex i korrekt auf existing[i] passt.
-        const existing = (ship.cargo || []).filter(c => !c._deleted);
-        const now = new Date().toISOString();
-        const updated = Array.from(body.querySelectorAll('tr')).flatMap((tr, i) => {
-          const name = tr.querySelector('.cg-name')?.value?.trim();
-          if (!name) return [];
-          const item = {
-            id:            existing[i]?.id || ('cg-' + Date.now() + i),
-            name,
-            weight:        parseFloat(tr.querySelector('.cg-weight')?.value)   || 0,
-            purchasePrice: parseFloat(tr.querySelector('.cg-purchase')?.value) || 0,
-            currentValue:  parseFloat(tr.querySelector('.cg-value')?.value)    || 0,
-            hot:           tr.querySelector('.cg-hot')?.checked    || false,
-            hidden:        tr.querySelector('.cg-hidden')?.checked || false,
-            source:        existing[i]?.source || 'found',
-            _deleted: false,
-            deletedAt: null,
-          };
-          return [this._stampUpdatedAt(item, existing[i])];
-        });
-        // Zeilen, die aus der Tabelle entfernt wurden (leerer Name), als
-        // Tombstone erhalten statt komplett zu löschen, damit die Löschung
-        // über den Sync-Merge propagiert (siehe Waffen-Muster).
-        const survivingIds = new Set(updated.map(u => u.id));
-        const tombstoned = existing
-          .filter(c => !survivingIds.has(c.id))
-          .map(c => ({ ...c, _deleted: true, deletedAt: now, updatedAt: now }));
-        ship.cargo = [...updated, ...tombstoned];
-      }
+      const num  = (tr, cls) => parseFloat(tr.querySelector(cls)?.value) || 0;
+      if (body) ship.cargo = this._saveRows(body, ship.cargo, '.cg-name', 'cg', (tr, existing) => ({
+        weight:        num(tr, '.cg-weight'),
+        purchasePrice: num(tr, '.cg-purchase'),
+        currentValue:  num(tr, '.cg-value'),
+        hot:           tr.querySelector('.cg-hot')?.checked    || false,
+        hidden:        tr.querySelector('.cg-hidden')?.checked || false,
+        source:        existing?.source || 'found',
+      }));
     } else if (this._activeTab === 'crew' && App.editMode) {
-      ship.crewPositions = Array.from(document.querySelectorAll('.ship-pos-row')).flatMap(row => {
-        const pos = row.querySelector('.sp-pos-name')?.value?.trim();
-        if (!pos) return [];
-        return [{ position: pos, person: row.querySelector('.sp-pos-person')?.value?.trim() || '' }];
-      });
+      const list = document.getElementById('shipCrewPositions');
+      const positions = this._readPositions();
+      if (list && this._inputChanged(list, JSON.stringify(positions))) ship.crewPositions = positions;
     }
 
     const _after = JSON.stringify({ ...ship, updatedAt: undefined });
     if (_before !== _after) ship.updatedAt = new Date().toISOString();
   },
 
+  _readPositions() {
+    return Array.from(document.querySelectorAll('.ship-pos-row')).flatMap(row => {
+      const pos = row.querySelector('.sp-pos-name')?.value?.trim();
+      if (!pos) return [];
+      return [{ position: pos, person: row.querySelector('.sp-pos-person')?.value?.trim() || '' }];
+    });
+  },
+
+  _rowValue(tr) {
+    return JSON.stringify([...tr.querySelectorAll('input, select')].map(el => el.type === 'checkbox' ? el.checked : el.value));
+  },
+
+  // Zuletzt gerenderter bzw. gespeicherter Wert je Eingabeelement. Der
+  // Kampagnen-Poll aktualisiert das Schiff auch im Bearbeitungsmodus, ohne neu
+  // zu rendern; ohne diesen Vergleich würde das Autosave fremde Änderungen mit
+  // dem alten Formularinhalt überschreiben.
+  _inputBase: new WeakMap(),
+
+  _inputChanged(el, value) {
+    if (this._inputBase.get(el) === value) return false;
+    this._inputBase.set(el, value);
+    return true;
+  },
+
+  _rememberInputs() {
+    document.querySelectorAll('#ship-page .ship-input, #ship-page .ship-notes').forEach(el => this._inputBase.set(el, el.value));
+    document.querySelectorAll('#shipWeaponBody tr[data-id], #shipCargoBody tr[data-id]').forEach(tr => this._inputBase.set(tr, this._rowValue(tr)));
+    const list = document.getElementById('shipCrewPositions');
+    if (list) this._inputBase.set(list, JSON.stringify(this._readPositions()));
+    ['shipWeaponBody', 'shipCargoBody'].forEach(id => {
+      const body = document.getElementById(id);
+      if (body) this._inputBase.set(body, new Set([...body.querySelectorAll('tr[data-id]')].map(tr => tr.dataset.id)));
+    });
+  },
+
+  // Liest eine Bearbeitungstabelle (Waffen, Fracht) zurück. Zuordnung Zeile →
+  // Eintrag über die id an der Zeile, nicht über die Position. Entfernte oder
+  // namenlos gemachte Zeilen werden zum Tombstone, damit die Löschung über den
+  // Sync-Merge propagiert; Einträge, die nie in der Tabelle standen (gerade
+  // von einem Mitspieler angelegt), bleiben unangetastet.
+  _saveRows(body, items, nameSel, idPrefix, read) {
+    const now    = new Date().toISOString();
+    const result = new Map((items || []).map(x => [x.id, x]));
+    const shown  = this._inputBase.get(body) || new Set();
+    const inForm = new Set();
+    body.querySelectorAll('tr').forEach(tr => {
+      const nameEl = tr.querySelector(nameSel);
+      if (!nameEl) return;
+      const changed = this._inputChanged(tr, this._rowValue(tr));
+      const name    = nameEl.value.trim();
+      if (!changed && tr.dataset.id) { inForm.add(tr.dataset.id); return; }
+      if (!name) return;
+      // Neue Zeilen behalten ihre id auch über weitere Autosaves hinweg.
+      if (!tr.dataset.id) tr.dataset.id = this._newId(idPrefix);
+      const id = tr.dataset.id, existing = result.get(id);
+      inForm.add(id);
+      shown.add(id);
+      const item = { id, name, ...read(tr, existing), _deleted: false, deletedAt: null };
+      result.set(id, this._stampUpdatedAt(item, existing?._deleted ? null : existing));
+    });
+    this._inputBase.set(body, shown);
+    shown.forEach(id => {
+      const item = result.get(id);
+      if (item && !item._deleted && !inForm.has(id)) result.set(id, { ...item, _deleted: true, deletedAt: now, updatedAt: now });
+    });
+    return [...result.values()];
+  },
+
   // ── Kampagnen-Sync ────────────────────────────────────────────────────────
+
+  // Zufallsanteil, weil zwei Geräte in derselben Millisekunde anlegen können:
+  // bei gleicher id würde der Merge einen der beiden Einträge verwerfen.
+  _newId(prefix) { return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1e6)}`; },
+
+  _byId(items, id) { return (items || []).find(x => x.id === id && !x._deleted); },
 
   _saveAndSync(char) {
     Storage.saveCharacter(char);
@@ -1187,6 +1218,7 @@ const ShipPage = {
     }
     const char = window.currentCharacter;
     if (!char) return;
+    this._rememberInputs();
 
     // "@"-Erwähnungen in den Finanzen-Modal-Feldern (immer im DOM, nur per
     // CSS versteckt solange das Modal geschlossen ist).
@@ -1411,7 +1443,7 @@ const ShipPage = {
     document.querySelectorAll('.cg-hot, .cg-hidden').forEach(cb => {
       cb.addEventListener('change', () => {
         const ship = this._ship(char);
-        const item = (ship?.cargo || []).filter(c => !c._deleted)[parseInt(cb.dataset.idx)];
+        const item = this._byId(ship?.cargo, cb.dataset.id);
         if (!item) return;
         item[cb.classList.contains('cg-hot') ? 'hot' : 'hidden'] = cb.checked;
         item.updatedAt = new Date().toISOString();
@@ -1429,7 +1461,7 @@ const ShipPage = {
       if (!ship) return;
       if (!ship.cargo) ship.cargo = [];
       ship.cargo.push({
-        id: 'cg-' + Date.now(), name: '', weight: 0, purchasePrice: 0, currentValue: 0,
+        id: this._newId('cg'), name: '', weight: 0, purchasePrice: 0, currentValue: 0,
         hot: false, hidden: false, source: 'found',
         updatedAt: new Date().toISOString(), _deleted: false, deletedAt: null,
       });
@@ -1459,7 +1491,7 @@ const ShipPage = {
       btn.addEventListener('click', () => {
         this.save(char);
         const ship = this._ship(char);
-        const item = (ship?.cargo || []).filter(c => !c._deleted)[parseInt(btn.dataset.idx)];
+        const item = this._byId(ship?.cargo, btn.dataset.id);
         if (!item) return;
         this._cargoModalMode  = 'sell';
         this._sellingCargoId  = item.id;
@@ -1478,7 +1510,7 @@ const ShipPage = {
       btn.addEventListener('click', () => {
         this.save(char);
         const ship = this._ship(char);
-        const item = (ship?.cargo || []).filter(c => !c._deleted)[parseInt(btn.dataset.idx)];
+        const item = this._byId(ship?.cargo, btn.dataset.id);
         if (!item) return;
         const now = new Date().toISOString();
         item._deleted = true;
@@ -1505,19 +1537,19 @@ const ShipPage = {
       if (this._cargoModalMode === 'buy') {
         const weight = parseFloat(document.getElementById('scm-weight').value) || 0;
         ship.finances.transactions.push({
-          id: 'stx-' + Date.now(), ingameDate: date, description: desc,
+          id: this._newId('stx'), ingameDate: date, description: desc,
           amount: -amount, createdAt: Date.now(), updatedAt: now,
         });
         ship.finances.cashCredits -= amount;
         if (!ship.cargo) ship.cargo = [];
         ship.cargo.push({
-          id: 'cg-' + Date.now(), name: desc, weight, purchasePrice: amount, currentValue: amount,
+          id: this._newId('cg'), name: desc, weight, purchasePrice: amount, currentValue: amount,
           hot: false, hidden: false, source: 'bought',
           updatedAt: now, _deleted: false, deletedAt: null,
         });
       } else if (this._cargoModalMode === 'sell') {
         ship.finances.transactions.push({
-          id: 'stx-' + Date.now(), ingameDate: date, description: desc,
+          id: this._newId('stx'), ingameDate: date, description: desc,
           amount, createdAt: Date.now(), updatedAt: now,
         });
         ship.finances.cashCredits += amount;
@@ -1594,14 +1626,14 @@ const ShipPage = {
       btn.addEventListener('click', () => {
         const ship  = this._ship(char);
         if (!ship) return;
-        const idx   = parseInt(btn.dataset.idx);
+        const tr    = btn.closest('tr');
         const delta = parseInt(btn.dataset.delta);
-        const w     = (ship.weapons || []).filter(x => !x._deleted)[idx];
+        const w     = this._byId(ship.weapons, tr?.dataset.id);
         if (!w) return;
         const max = parseInt(w.ammoMax) || Infinity;
         w.ammo = Math.max(0, Math.min(max, (parseInt(w.ammo) || 0) + delta));
         w.updatedAt = new Date().toISOString();
-        const disp = document.querySelector(`.ship-ammo-disp[data-idx="${idx}"]`);
+        const disp = tr.querySelector('.ship-ammo-disp');
         if (disp) disp.textContent = w.ammo;
         this._saveAndSync(char);
       });
@@ -1675,7 +1707,7 @@ const ShipPage = {
     document.querySelectorAll('.ship-fin-tx-edit').forEach(btn => {
       btn.addEventListener('click', () => {
         const ship = this._ship(char);
-        const tx   = ship?.finances?.transactions[parseInt(btn.dataset.idx)];
+        const tx   = this._byId(ship?.finances?.transactions, btn.dataset.id);
         if (!tx) return;
         this._editingTxId = tx.id;
         shipTxSign = tx.amount >= 0 ? 1 : -1;
@@ -1715,7 +1747,7 @@ const ShipPage = {
         this._editingTxId = null;
       } else {
         const tx = {
-          id:          'stx-' + Date.now(),
+          id:          this._newId('stx'),
           ingameDate:  date,
           description: desc,
           amount:      newAmount,
@@ -1736,8 +1768,7 @@ const ShipPage = {
         const ship = this._ship(char);
         if (!ship) return;
         if (!window.confirm('Transaktion löschen und Kassenstand korrigieren?')) return;
-        const idx = parseInt(btn.dataset.idx);
-        const tx  = ship.finances.transactions[idx];
+        const tx = this._byId(ship.finances.transactions, btn.dataset.id);
         if (tx) {
           ship.finances.cashCredits -= tx.amount;
           const now = new Date().toISOString();
@@ -1763,7 +1794,7 @@ const ShipPage = {
       const amount = parseFloat(document.getElementById('shipRecAmount').value);
       if (!desc || !amount || amount <= 0) return;
       ship.finances.recurringItems.push({
-        id:          'srec-' + Date.now(),
+        id:          this._newId('srec'),
         description: desc,
         amount:      parseInt(document.getElementById('shipRecSign').value) * amount,
         interval:    document.getElementById('shipRecInterval').value,
@@ -1780,7 +1811,8 @@ const ShipPage = {
       cb.addEventListener('change', () => {
         const ship = this._ship(char);
         if (!ship) return;
-        const item = ship.finances.recurringItems[parseInt(cb.dataset.idx)];
+        const item = this._byId(ship.finances.recurringItems, cb.dataset.id);
+        if (!item) return;
         item.isActive  = cb.checked;
         item.updatedAt = new Date().toISOString();
         this._saveAndSync(char);
@@ -1793,7 +1825,7 @@ const ShipPage = {
         const ship = this._ship(char);
         if (!ship) return;
         if (!window.confirm('Posten löschen?')) return;
-        const item = ship.finances.recurringItems[parseInt(btn.dataset.idx)];
+        const item = this._byId(ship.finances.recurringItems, btn.dataset.id);
         if (item) {
           const now = new Date().toISOString();
           item._deleted  = true;
@@ -1825,7 +1857,7 @@ const ShipPage = {
       const total = parseFloat(document.getElementById('shipDebtTotal').value);
       if (!name || !total || total <= 0) return;
       ship.finances.debts.push({
-        id:              'sdebt-' + Date.now(),
+        id:              this._newId('sdebt'),
         name,
         creditor:        document.getElementById('shipDebtCreditor').value.trim(),
         totalAmount:     total,
@@ -1844,15 +1876,14 @@ const ShipPage = {
       btn.addEventListener('click', () => {
         const ship    = this._ship(char);
         if (!ship) return;
-        const idx     = parseInt(btn.dataset.idx);
         const payment = parseFloat(btn.dataset.payment);
-        const debt    = ship.finances.debts[idx];
+        const debt    = this._byId(ship.finances.debts, btn.dataset.id);
         if (!debt) return;
         const actual = Math.min(payment, debt.remainingAmount);
         debt.remainingAmount = Math.max(0, debt.remainingAmount - actual);
         debt.updatedAt = new Date().toISOString();
         ship.finances.cashCredits -= actual;
-        ship.finances.transactions.push({ id: 'stx-' + Date.now(), ingameDate: '', description: `Rate: ${debt.name}`, amount: -actual, createdAt: Date.now(), updatedAt: new Date().toISOString() });
+        ship.finances.transactions.push({ id: this._newId('stx'), ingameDate: '', description: `Rate: ${debt.name}`, amount: -actual, createdAt: Date.now(), updatedAt: new Date().toISOString() });
         this._saveAndSync(char);
         App.renderCurrentPage();
       });
@@ -1864,7 +1895,7 @@ const ShipPage = {
         const ship = this._ship(char);
         if (!ship) return;
         if (!window.confirm('Schuld löschen?')) return;
-        const debt = ship.finances.debts[parseInt(btn.dataset.idx)];
+        const debt = this._byId(ship.finances.debts, btn.dataset.id);
         if (debt) {
           const now = new Date().toISOString();
           debt._deleted  = true;

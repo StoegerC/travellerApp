@@ -269,3 +269,37 @@ test('stampShip: gemergte Werte behalten ihren Stempel, Rueckgaengig stempelt ne
   assert.equal(SyncMerge.stampShip(undone, merged, '2027-01-01T12:00:00.000Z'), true);
   assert.equal(undone.fieldTs.hullCurrent, '2027-01-01T12:00:00.000Z');
 });
+
+// ── Gemeinsame Fracht, Kasse und Stammdaten ────────────────────────────────
+
+test('_mergeShip: Stammdaten werden feldweise geteilt, isCampaign/imageIndex bleiben lokal', () => {
+  const base = { id: 's', name: 'Alt', mDrive: '1G', isCampaign: true, imageIndex: 0, fieldTs: {} };
+  const a = structuredClone(base), b = structuredClone(base);
+  a.name = 'Neu'; a.imageIndex = 2; SyncMerge.stampShip(a, base, '2027-01-01T10:00:00.000Z');
+  b.mDrive = '2G'; SyncMerge.stampShip(b, base, '2027-01-01T10:00:01.000Z');
+  const m = SyncMerge._mergeShip(b, a);
+  assert.equal(m.name, 'Neu');
+  assert.equal(m.mDrive, '2G');
+  assert.equal(m.imageIndex, 0);
+});
+
+test('_mergeShip: Fracht wird je Eintrag gemerged, Verkauf setzt sich durch', () => {
+  const a = { id: 's', cargo: [item('c1', 1000, { name: 'Erz' }), item('c2', 1000, { name: 'Tee' })] };
+  const b = { id: 's', cargo: [item('c1', 2000, { name: 'Erz', _deleted: true, deletedAt: new Date().toISOString() }), item('c3', 1500, { name: 'Holz' })] };
+  const m = SyncMerge._mergeShip(a, b);
+  assert.deepEqual(m.cargo.filter(c => !c._deleted).map(c => c.id).sort(), ['c2', 'c3']);
+});
+
+test('_mergeShip: gleichzeitige Buchungen zaehlen beide im Kassenstand', () => {
+  const start = item('t0', 1000, { amount: 1000 });
+  const a = { id: 's', finances: { cashCredits: 800, transactions: [start, item('t1', 2000, { amount: -200 })] } };
+  const b = { id: 's', finances: { cashCredits: 1500, transactions: [start, item('t2', 2000, { amount: 500 })] } };
+  assert.equal(SyncMerge._mergeShip(a, b).finances.cashCredits, 1300);
+  assert.equal(SyncMerge._mergeShip(b, a).finances.cashCredits, 1300);
+  b.finances.transactions[0] = { ...start, updatedAt: iso(3000), _deleted: true, deletedAt: new Date().toISOString() };
+  assert.equal(SyncMerge._mergeShip(a, b).finances.cashCredits, 300);
+});
+
+test('_mergeShip: ohne Buchungen bleibt ein vorhandener Kassenstand stehen', () => {
+  assert.equal(SyncMerge._mergeShip({ id: 's', finances: { cashCredits: 50 } }, { id: 's' }).finances.cashCredits, 50);
+});

@@ -11,13 +11,8 @@ CODE-QUALITÄT
     (verhaltensändernd, nur im Browser testbar). Nächster risikoarmer
     Mixin-Kandidat: das Tag-Picker-System (_tagPicker/_attachTagPicker/_removeTag).
 [ ] ship.js (1.548 Zeilen) beobachten
-[ ] Schiffsfracht: save() ordnet Zeilen nach Position zu und verwirft alte
-    Lösch-Vermerke (gleiches Muster wie der behobene Waffen-Fehler)
-[ ] Gefechtsstand Teil 3: Raketen mit Flugzeit, Gefechtsprotokoll als Journal-Eintrag
-[ ] Gefechtsstand: Vorgabewerte (Entfernungs-DM, Krit-Tabelle, 10-%-Regel) mit dem
-    Regelbuch abgleichen
-[ ] Geteiltes Schiff: Fracht, Kassenstand und Stammdaten (Name, Antriebe …) gewinnen beim
-    Abgleich weiterhin lokal, Änderungen von Mitspielern kommen nicht an
+[ ] Gefechtsstand: Vorgabewerte (Entfernungs-DM, Flugzeit der Raketen, Krit-Tabelle,
+    10-%-Regel) mit dem Regelbuch abgleichen
 
 KAMPAGNE
 [ ] Entfernen propagiert via Sync (entferntes Gerät erkennt Ausschluss beim Poll)

@@ -9,6 +9,30 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ---
 
+## [3.70.0] – 2027-01-01
+
+### Neu
+- **Raketen mit Flugzeit** im Gefechtsstand – Raketen- und Torpedowerfer starten eine Salve mit
+  Anzahl und Flugzeit. Alle sehen den Countdown, beim Einschlag erscheinen die Würfeltasten.
+  Die Flugzeit ist ein Vorschlag je Entfernung und lässt sich bei jeder Salve ändern.
+- **Gefechtsprotokoll** – Treffer, Würfe, Salven, Entfernung und Schadensstufen der ganzen Crew
+  werden mit Runde und Namen mitgeschrieben. Beim Beenden lässt sich das Protokoll ins Journal
+  übernehmen: ans Ende der aktiven Session oder als neuer Eintrag.
+
+### Geändert
+- **Geteiltes Schiff komplett gemeinsam** – Fracht, Kassenstand, Stammdaten, Notizen, Bilder,
+  Anhänge und Mannschaftsliste kommen jetzt bei allen Mitspielern an. Der Kassenstand ergibt
+  sich aus den Buchungen, gleichzeitige Buchungen zählen beide.
+
+### Behoben
+- Wer das Schiff im Bearbeitungsmodus offen hat, überschreibt keine Änderungen mehr, die
+  Mitspieler in der Zwischenzeit gemacht haben.
+- Gelöschte oder verkaufte Fracht taucht nicht mehr wieder auf, und beim Bearbeiten wechseln
+  keine Angaben mehr zwischen den Zeilen.
+- „Rückgängig“ wirkt bei geteilten Schiffen auch für neue Fracht und Buchungen.
+
+---
+
 ## [3.69.0] – 2027-01-01
 
 ### Neu

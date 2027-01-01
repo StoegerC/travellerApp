@@ -60,12 +60,18 @@ const SyncMerge = {
     return this.purgeTombstones(this.mergeArray(local, remote));
   },
 
-  // Schiffs-Zustand, den mehrere Spieler gleichzeitig ändern (Gefechtsstand):
-  // wird feldweise nach fieldTs gemerged statt „lokal gewinnt“. Die
-  // _SHIP_MAPS werden je Schlüssel verglichen (z.B. "critHits.sensors").
+  // Schiffsdaten, die mehrere Spieler ändern: werden feldweise nach fieldTs
+  // gemerged statt „lokal gewinnt“. Die _SHIP_MAPS werden je Schlüssel
+  // verglichen (z.B. "critHits.sensors"), die _SHIP_LISTS je Eintrag.
+  // Bewusst nicht dabei: isCampaign und imageIndex (gelten nur lokal).
   _SHIP_FIELDS: ['hullCurrent', 'hullMax', 'structureCurrent', 'structureMax',
-                 'armor', 'armorBase', 'fuelCurrent', 'fuelMax'],
+                 'armor', 'armorBase', 'fuelCurrent', 'fuelMax',
+                 'name', 'class', 'tl', 'tonnage', 'owner', 'mDrive', 'jDrive', 'powerPlant',
+                 'computer', 'sensors', 'cargoCapacity', 'operatingCost', 'notes',
+                 'images', 'attachments', 'crewPositions'],
   _SHIP_MAPS:   ['critHits', 'critNotes', 'battle'],
+  _SHIP_LISTS:  ['weapons', 'cargo', 'battleLog', 'salvos',
+                 'finances.transactions', 'finances.recurringItems', 'finances.debts'],
 
   _shipPaths(...ships) {
     const paths = new Set(this._SHIP_FIELDS);
@@ -124,9 +130,8 @@ const SyncMerge = {
   /**
    * Merged ein einzelnes Schiff. Wird eines auf einer Seite gelöscht,
    * entscheidet _pickNewer über das ganze Schiff (keine Feld-Rekursion bei
-   * Löschung). Sonst: Zustandsfelder (siehe _SHIP_FIELDS) feldweise nach
-   * Zeitstempel, übrige Skalarfelder lokal-gewinnt, weapons[]/finances.*[]
-   * einzeln gemerged. crewRoles wird hier NICHT angefasst — das übernimmt
+   * Löschung). Sonst: _SHIP_FIELDS feldweise nach Zeitstempel, _SHIP_LISTS
+   * je Eintrag, übrige Felder lokal-gewinnt. crewRoles wird hier NICHT angefasst — das übernimmt
    * bereits App._syncMyCampaignShips() separat.
    */
   _mergeShip(local, remote) {
@@ -134,16 +139,22 @@ const SyncMerge = {
 
     const merged = { ...remote, ...local };
     this._mergeShipFields(merged, local, remote);
-    merged.weapons = this._mergeArrayField(local.weapons, remote.weapons);
-
-    const lf = local.finances  || {};
-    const rf = remote.finances || {};
-    merged.finances = { ...lf };
-    merged.finances.transactions   = this._mergeArrayField(lf.transactions,   rf.transactions);
-    merged.finances.recurringItems = this._mergeArrayField(lf.recurringItems, rf.recurringItems);
-    merged.finances.debts          = this._mergeArrayField(lf.debts,          rf.debts);
-
+    merged.finances = { ...local.finances };
+    for (const path of this._SHIP_LISTS) {
+      this._setShipField(merged, path, this._mergeArrayField(this._getShipField(local, path), this._getShipField(remote, path)));
+    }
+    this.recalcCash(merged);
     return merged;
+  },
+
+  /**
+   * Kassenstand = Summe der Buchungen. Jede Änderung am Kassenstand legt eine
+   * Buchung an, darum reicht es, die Buchungen zu mergen; zwei gleichzeitige
+   * Buchungen zählen so beide.
+   */
+  recalcCash(ship) {
+    const tx = ship.finances?.transactions || [];
+    if (tx.length) ship.finances.cashCredits = tx.reduce((sum, t) => sum + (t._deleted ? 0 : Number(t.amount) || 0), 0);
   },
 
   _mergeShips(local, remote) {

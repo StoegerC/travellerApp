@@ -4,7 +4,7 @@
 // Laufende App-Version — wird von scripts/bump-version.js mitgebumpt.
 // Genutzt vom Import-Versionswächter (Multi-System Phase 0): JSON-Exporte
 // können ein _minAppVersion tragen, das der Import hiergegen prüft.
-const APP_VERSION = '3.69.0';
+const APP_VERSION = '3.70.0';
 
 const App = {
   currentCharacter: null,
@@ -774,13 +774,15 @@ const App = {
   },
 
   // Schiffsfelder, deren aktueller Wert von einem Mitspieler stammt:
-  // "schiffId|feld" → Zeitstempel (gefüllt in _mergeCampaignShipsBack).
+  // "schiffId|feld" bzw. "schiffId|liste|eintragId" → Zeitstempel (gefüllt in
+  // _mergeCampaignShipsBack).
   _crewFields: new Map(),
 
   // Rückgängig betrifft nur eigene Änderungen: was Mitspieler seit dem
-  // Snapshot am Schiff geändert haben, bleibt stehen. Zurückgesetzte Waffen
-  // bekommen einen frischen Stempel, sonst holt der nächste Abgleich den
-  // rückgängig gemachten Stand wieder aus der Kampagne.
+  // Snapshot am Schiff geändert haben, bleibt stehen. Zurückgesetzte Einträge
+  // bekommen einen frischen Stempel und neu angelegte einen Tombstone, sonst
+  // holt der nächste Abgleich den rückgängig gemachten Stand wieder aus der
+  // Kampagne. keep = Protokollzeilen ohne eigenen Undo-Schritt (reine Würfe).
   _keepCrewChanges(before, after) {
     const now = new Date().toISOString();
     (after.ships || []).forEach(ship => {
@@ -791,10 +793,18 @@ const App = {
         SyncMerge._setShipField(ship, path, SyncMerge._getShipField(cur, path));
         ship.fieldTs = { ...ship.fieldTs, [path]: ts };
       });
-      (ship.weapons || []).forEach(w => {
-        const other = (cur.weapons || []).find(x => x.id === w.id);
-        if (other && JSON.stringify(other) !== JSON.stringify(w)) w.updatedAt = now;
+      SyncMerge._SHIP_LISTS.forEach(path => {
+        const list = new Map((SyncMerge._getShipField(ship, path) || []).map(x => [x.id, x]));
+        (SyncMerge._getShipField(cur, path) || []).forEach(item => {
+          const old  = list.get(item.id);
+          const crew = this._crewFields.get(`${ship.id}|${path}|${item.id}`) === item.updatedAt;
+          if (crew || (!old && (item.keep || item._deleted))) list.set(item.id, item);
+          else if (!old) list.set(item.id, { ...item, _deleted: true, deletedAt: now, updatedAt: now });
+          else if (JSON.stringify(old) !== JSON.stringify(item)) old.updatedAt = now;
+        });
+        SyncMerge._setShipField(ship, path, [...list.values()]);
       });
+      SyncMerge.recalcCash(ship);
     });
   },
 
@@ -1794,6 +1804,12 @@ const App = {
       const merged = SyncMerge._mergeShip(local, remote);
       Object.entries(merged.fieldTs || {}).forEach(([path, ts]) => {
         if (ts !== local.fieldTs?.[path]) this._crewFields.set(`${local.id}|${path}`, ts);
+      });
+      SyncMerge._SHIP_LISTS.forEach(path => {
+        const own = new Map((SyncMerge._getShipField(local, path) || []).map(x => [x.id, x.updatedAt]));
+        (SyncMerge._getShipField(merged, path) || []).forEach(x => {
+          if (x.updatedAt !== own.get(x.id)) this._crewFields.set(`${local.id}|${path}|${x.id}`, x.updatedAt);
+        });
       });
       return merged;
     });
