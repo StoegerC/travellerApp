@@ -7808,9 +7808,6 @@ body.dark-mode .update-reload-btn   { background: #dde0f5; color: #1a1d2e; }
 .ship-crit-note-btn.has-note {
   font-weight: 700;
 }
-.ship-crits-mini .ship-crit-label { padding: 4px 8px; font-size: 12px; }
-.ship-crit-mini-cells { padding: 3px 6px; }
-.ship-crits-mini .ship-crit-box { width: 28px; height: 28px; font-size: 11px; }
 
 /* Bewaffnung */
 .ship-add-row { display: flex; justify-content: flex-end; margin-bottom: 8px; }
@@ -7944,7 +7941,6 @@ body.dark-mode .update-reload-btn   { background: #dde0f5; color: #1a1d2e; }
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 12px;
   flex-wrap: wrap;
 }
 .ship-combat-icon { font-size: 20px; }
@@ -7957,72 +7953,6 @@ body.dark-mode .update-reload-btn   { background: #dde0f5; color: #1a1d2e; }
 }
 .scstat-red    { color: #c62828; }
 .scstat-yellow { color: #e65100; }
-.ship-combat-roles { display: flex; flex-direction: column; gap: 10px; }
-.ship-combat-role {
-  background: white;
-  border: 1px solid #c7d0f5;
-  border-radius: 8px;
-  padding: 10px 12px;
-}
-.ship-combat-role-title {
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  color: #667eea;
-  letter-spacing: 0.5px;
-  margin-bottom: 8px;
-}
-.ship-combat-lbl { font-size: 13px; font-weight: 600; color: #555; }
-.ship-range-row { display: flex; align-items: center; gap: 10px; margin: 4px 0; flex-wrap: wrap; }
-.ship-range-select {
-  padding: 6px 10px;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  font-size: 14px;
-  min-height: 36px;
-}
-.ship-combat-weapon-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 0;
-  border-bottom: 1px solid #f0f0f0;
-  flex-wrap: wrap;
-}
-.scwr-name { font-weight: 600; font-size: 14px; flex: 1; }
-.scwr-dmg  { font-size: 13px; color: #555; }
-.scwr-no-ammo { color: #bbb; }
-.ship-sensor-lock-btn {
-  padding: 6px 12px;
-  border: 2px solid #ddd;
-  border-radius: 6px;
-  background: #f5f5f5;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  min-height: 36px;
-}
-.ship-sensor-lock-btn.active {
-  background: #e8f5e9;
-  border-color: #4caf50;
-  color: #2e7d32;
-}
-.ship-dm-btn {
-  width: 36px;
-  height: 36px;
-  border: 1px solid #ddd;
-  background: white;
-  border-radius: 6px;
-  font-size: 18px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.ship-dm-val {
-  font-size: 18px;
-  font-weight: 700;
-  min-width: 32px;
-  text-align: center;
-}
 
 /* ===== DARK MODE: SCHIFF ===== */
 body.dark-mode .ship-page-title       { border-bottom-color: #4a4f8b; }
@@ -8067,12 +7997,6 @@ body.dark-mode .ship-pos-name         { color: #8890b0; }
 body.dark-mode .ship-cost-display     { color: #9095b8; }
 body.dark-mode .ship-combat-section   { background: #1a1f40; border-color: #4a52aa; }
 body.dark-mode .ship-combat-name      { color: #a0a8f0; }
-body.dark-mode .ship-combat-role      { background: #1e2140; border-color: #2c3050; }
-body.dark-mode .ship-combat-role-title{ color: #a0a8f0; }
-body.dark-mode .ship-dm-btn           { background: #1e2140; border-color: #3a3f6b; color: #dde; }
-body.dark-mode .ship-range-select     { background: #1e2140; border-color: #3a3f6b; color: #dde; }
-body.dark-mode .ship-sensor-lock-btn  { background: #1e2140; border-color: #3a3f6b; color: #9095b8; }
-body.dark-mode .ship-sensor-lock-btn.active { background: #1a3a1a; border-color: #4caf50; color: #81c784; }
 body.dark-mode .cargo-unit        { color: #6068a0; }
 body.dark-mode .cargo-overload-warn { color: #f87171; }
 body.dark-mode .cargo-value-line  { color: #9095b8; }
@@ -10164,7 +10088,7 @@ body.dark-mode .tf-sheet-val.is-active { color: #a9b6ff; }
   background: #f8f8fc; border: 1px solid #dcdcf0; border-radius: 10px; padding: 14px;
 }
 .gb-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.page-content .gb-head h3, .gb-head h4 { margin: 0; font-size: 16px; color: #2b2e55; }
+.page-content .gb-head h3, .page-content .gb-title, .gb-head h4 { margin: 0; font-size: 16px; color: #2b2e55; }
 .gb-hint { font-size: 13px; color: #666; margin: 0; }
 .gb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .gb-btn {
@@ -10241,7 +10165,7 @@ body.dark-mode .tf-sheet-val.is-active { color: #a9b6ff; }
 }
 
 body.dark-mode .gb-panel { background: #161929; border-color: #2c3050; }
-body.dark-mode .page-content .gb-head h3, body.dark-mode .gb-head h4 { color: #dde0f5; }
+body.dark-mode .page-content .gb-head h3, body.dark-mode .page-content .gb-title, body.dark-mode .gb-head h4 { color: #dde0f5; }
 body.dark-mode .gb-hint, body.dark-mode .gb-parts, body.dark-mode .gb-step,
 body.dark-mode .gb-bar-label, body.dark-mode .gb-bar-val small { color: #9da2c4; }
 body.dark-mode .gb-bar-val, body.dark-mode .gb-dm, body.dark-mode .gb-step b,
@@ -10263,3 +10187,107 @@ body.dark-mode .gb-dmg-1 path { fill: #7a5600; }
 body.dark-mode .gb-dmg-2 path { fill: #98400f; }
 body.dark-mode .gb-dmg-3 path { fill: #a92a2a; }
 body.dark-mode .gb-sys[class*="gb-dmg"] text { fill: #fff; }
+
+/* Gefechtsstand: Rundenleiste + Stationen */
+.gb-page { display: flex; flex-direction: column; gap: 14px; }
+.gb-turn { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.gb-round { font-size: 22px; font-weight: 700; color: #2b2e55; }
+.gb-phases { display: flex; flex: 1 1 280px; margin: 0; padding: 0; list-style: none; border-radius: 8px; overflow: hidden; }
+.gb-phases li { flex: 1; padding: 12px 4px; text-align: center; font-size: 14px; font-weight: 600; background: #ececf6; color: #666; }
+.gb-phases li.active { background: #4a52aa; color: #fff; }
+.gb-stations { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.gb-station {
+  position: relative; min-height: 52px; padding: 5px 2px; border: 1px solid #c4c6e4; border-radius: 8px;
+  background: #fff; color: #2b2e55; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.gb-station small { display: block; font-size: 12px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb-station.active { background: #4a52aa; border-color: #4a52aa; color: #fff; }
+.gb-station.due::after { content: ''; position: absolute; top: 5px; right: 5px; width: 9px; height: 9px; border-radius: 50%; background: #ff9800; }
+.gb-station:focus-visible { outline: 3px solid #667eea; outline-offset: 2px; }
+.gb-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: #fff; border: 1px solid #dcdcf0; border-radius: 8px; padding: 10px 12px; }
+.gb-item > div:first-child { flex: 1 1 150px; }
+.gb-item b { color: #2b2e55; }
+@media (max-width: 640px) {
+  .gb-stations { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+body.dark-mode .gb-round, body.dark-mode .gb-item b { color: #fff; }
+body.dark-mode .gb-phases li { background: #161929; color: #9da2c4; }
+body.dark-mode .gb-phases li.active { background: #4a52aa; color: #fff; }
+body.dark-mode .gb-station { background: #1e2140; border-color: #454b7c; color: #dde0f5; }
+body.dark-mode .gb-station.active { background: #4a52aa; border-color: #667eea; color: #fff; }
+body.dark-mode .gb-item { background: #1e2140; border-color: #2c3050; }
+body.dark-mode .gb-item .gb-btn:not(.gb-btn-primary):not(.active) { background: #272b52; }
+
+/* ===== GEFECHTSSTATION (rotes Farbschema, body.red-alert) ===== */
+body.red-alert, body.red-alert .container { background-color: #fff1ef; }
+body.red-alert .header {
+  background:
+    radial-gradient(ellipse at 22% 80%, rgba(226, 60, 50, 0.55) 0%, transparent 55%),
+    radial-gradient(ellipse at 82% 22%, rgba(150, 30, 50, 0.50) 0%, transparent 48%),
+    #1c0507;
+}
+body.red-alert .tab-navigation { background-color: #fbdeda; border-bottom-color: #e9b3ad; }
+body.red-alert .tab-btn { color: #7d4a46; }
+body.red-alert .tab-btn:hover { background-color: #f6cdc8; }
+body.red-alert .tab-btn.active { color: #a31d16; background-color: #f6cdc8; border-bottom-color: #c62828; }
+body.red-alert .page-content h2, body.red-alert .ship-page-title { border-bottom-color: #c62828; }
+body.red-alert .page-content .ship-title-select { background-color: #fff; border-color: #e0a19b; color: #7c1712; }
+body.red-alert .ship-subtabs { border-bottom-color: #ecc0bb; }
+body.red-alert .ship-subtab.active { color: #a31d16; border-bottom-color: #c62828; }
+body.red-alert .ship-combat-section { background: #fde4e1; border-color: #c62828; }
+body.red-alert .ship-combat-name { color: #7c1712; }
+body.red-alert .gb-panel { background: #fde4e1; border-color: #ecc0bb; }
+body.red-alert .gb-weapon, body.red-alert .gb-item { border-color: #ecc0bb; }
+body.red-alert .gb-btn, body.red-alert .gb-range, body.red-alert .gb-station { border-color: #dba39d; color: #4a1512; }
+body.red-alert .gb-btn.active, body.red-alert .gb-btn-primary, body.red-alert .gb-range.active,
+body.red-alert .gb-station.active, body.red-alert .gb-phases li.active { background: #a31d16; border-color: #a31d16; color: #fff; }
+body.red-alert .gb-btn-hit { color: #fff; }
+body.red-alert .gb-phases li { background: #f8d3ce; color: #7d4a46; }
+body.red-alert .gb-link { color: #a31d16; }
+body.red-alert .gb-calc { background: #fdecea; }
+body.red-alert .gb-hull { fill: #f8d3ce; stroke: #b9514a; }
+body.red-alert .gb-engine { fill: #e2483d; }
+body.red-alert .gb-sys:not([class*="gb-dmg"]) path { stroke: #cf7f78; }
+body.red-alert .dice-fab { background: #a31d16; }
+
+body.dark-mode.red-alert, body.dark-mode.red-alert .container { background-color: #160507; }
+body.dark-mode.red-alert .tab-navigation { background-color: #260a0d; border-bottom-color: #54191d; }
+body.dark-mode.red-alert .tab-btn { color: #c29a9a; }
+body.dark-mode.red-alert .tab-btn:hover { background-color: #361013; }
+body.dark-mode.red-alert .tab-btn.active { color: #ff9a92; background-color: #3a1014; border-bottom-color: #e5484d; }
+body.dark-mode.red-alert .page-content h2, body.dark-mode.red-alert .ship-page-title { border-bottom-color: #a32a2e; }
+body.dark-mode.red-alert .page-content .ship-title-select { background-color: #351014; border-color: #75292e; color: #ffd5d1; }
+body.dark-mode.red-alert .ship-subtabs { border-bottom-color: #54191d; }
+body.dark-mode.red-alert .ship-subtab { color: #c29a9a; }
+body.dark-mode.red-alert .ship-subtab.active { color: #ff9a92; border-bottom-color: #ff9a92; }
+body.dark-mode.red-alert .ship-combat-section { background: #2c0d10; border-color: #a32a2e; }
+body.dark-mode.red-alert .ship-combat-name { color: #ffb3ad; }
+body.dark-mode.red-alert .gb-panel { background: #260a0d; border-color: #54191d; }
+body.dark-mode.red-alert .gb-weapon, body.dark-mode.red-alert .gb-item, body.dark-mode.red-alert .gb-calc { background: #351014; border-color: #54191d; }
+body.dark-mode.red-alert .gb-hint, body.dark-mode.red-alert .gb-parts, body.dark-mode.red-alert .gb-step,
+body.dark-mode.red-alert .gb-bar-label, body.dark-mode.red-alert .gb-bar-val small { color: #d0a9a7; }
+body.dark-mode.red-alert .gb-btn, body.dark-mode.red-alert .gb-range, body.dark-mode.red-alert .gb-station,
+body.dark-mode.red-alert .gb-weapon .gb-btn:not(.gb-btn-primary),
+body.dark-mode.red-alert .gb-item .gb-btn:not(.gb-btn-primary):not(.active) { background: #42161a; border-color: #803036; color: #ffe3e0; }
+body.dark-mode.red-alert .gb-btn.active, body.dark-mode.red-alert .gb-btn-primary, body.dark-mode.red-alert .gb-range.active,
+body.dark-mode.red-alert .gb-station.active, body.dark-mode.red-alert .gb-phases li.active { background: #a32a2e; border-color: #e5686b; color: #fff; }
+body.dark-mode.red-alert .gb-btn-hit { background: #c9332f; border-color: #ff8a82; color: #fff; }
+body.dark-mode.red-alert .gb-phases li { background: #260a0d; color: #d0a9a7; }
+body.dark-mode.red-alert .gb-link { color: #ff9a92; }
+body.dark-mode.red-alert .gb-hull { fill: #1d0709; stroke: #a8484b; }
+body.dark-mode.red-alert .gb-sys:not([class*="gb-dmg"]) path { fill: #48191d; stroke: #b5666a; }
+body.dark-mode.red-alert .traits-modal { background: #260a0d; }
+body.dark-mode.red-alert .ship-track-bar { background: #54191d; }
+body.red-alert .gb-round, body.red-alert .gb-head h3, body.red-alert .gb-head h4, body.red-alert .gb-title,
+body.red-alert .gb-dm, body.red-alert .gb-bar-val, body.red-alert .gb-step b, body.red-alert .gb-item b { color: #4a1512; }
+body.red-alert .page-content .gb-head h3, body.red-alert .page-content .gb-title { color: #4a1512; }
+body.red-alert th { background-color: #f8d3ce; border-bottom-color: #e0a19b; }
+body.dark-mode.red-alert .gb-round, body.dark-mode.red-alert .gb-head h4,
+body.dark-mode.red-alert .page-content .gb-head h3, body.dark-mode.red-alert .page-content .gb-title,
+body.dark-mode.red-alert .gb-dm, body.dark-mode.red-alert .gb-bar-val,
+body.dark-mode.red-alert .gb-step b, body.dark-mode.red-alert .gb-item b { color: #ffe9e7; }
+body.dark-mode.red-alert .page-content h3 { color: #d0a9a7; }
+body.dark-mode.red-alert th { background-color: #260a0d; color: #d0a9a7; border-bottom-color: #54191d; }
+body.dark-mode.red-alert td { border-bottom-color: #351014; }
+body.dark-mode.red-alert input:not([type="checkbox"]):not([type="range"]),
+body.dark-mode.red-alert textarea, body.dark-mode.red-alert .page-content select { background-color: #351014; border-color: #75292e; }

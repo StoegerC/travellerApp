@@ -7,6 +7,27 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+### Neu
+- **Gefechtsstand für die ganze Crew** – „Auf Gefechtsstation!“ startet ein Gefecht mit
+  Runden und Phasen, das alle Mitspieler am geteilten Schiff gemeinsam sehen:
+  - Stationen Pilot, Schütze, Ingenieur, Sensoren und Kapitän mit passenden Würfeltasten.
+    Die App springt zur eigenen Station, wenn sie an der Reihe ist.
+  - Hilfe des Piloten, Führung und Sensor Lock fließen direkt in den Angriff des Schützen ein.
+  - Der Ingenieur sieht nur beschädigte Systeme. Der Schub wird je Runde mitgezählt.
+- **Rotes Farbschema** in der ganzen App, solange das Schiff auf Gefechtsstation ist
+  (dunkelrot im Dark Mode, hellrot sonst).
+
+### Geändert
+- Der Schiffsblock im Kampf-Reiter zeigt nur noch den Kurzstand und führt zum Gefechtsstand.
+  Entfernung, Waffen, kritische Treffer, Sensor Lock und DMs werden dort bedient.
+
+### Behoben
+- Rumpf, Struktur, Panzerung, Treibstoff und kritische Treffer eines geteilten Schiffs
+  kommen jetzt bei allen Mitspielern an. Gleichzeitige Änderungen an verschiedenen Werten
+  überschreiben sich nicht mehr.
+- „Rückgängig“ nimmt am geteilten Schiff nur eigene Änderungen zurück, nicht die der
+  Mitspieler.
+
 ---
 
 ## [3.68.0] – 2027-01-01

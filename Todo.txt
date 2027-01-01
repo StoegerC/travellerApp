@@ -13,14 +13,11 @@ CODE-QUALITÄT
 [ ] ship.js (1.548 Zeilen) beobachten
 [ ] Schiffsfracht: save() ordnet Zeilen nach Position zu und verwirft alte
     Lösch-Vermerke (gleiches Muster wie der behobene Waffen-Fehler)
-[ ] Gefechtsstand Teil 2: übrige Stationen, gemeinsame Runde/Phase für alle Spieler.
-    Voraussetzung: SyncMerge._mergeShip nimmt Skalarfelder (Rumpf, Treibstoff,
-    critHits, battle) immer lokal → fremde Änderungen kommen nie an
 [ ] Gefechtsstand Teil 3: Raketen mit Flugzeit, Gefechtsprotokoll als Journal-Eintrag
 [ ] Gefechtsstand: Vorgabewerte (Entfernungs-DM, Krit-Tabelle, 10-%-Regel) mit dem
     Regelbuch abgleichen
-[ ] Schiffskampf: Munition und kritische Treffer aus dem Kampf-Reiter setzen kein
-    updatedAt und stoßen keinen Kampagnen-Sync an (anders als im Schiff-Reiter)
+[ ] Geteiltes Schiff: Fracht, Kassenstand und Stammdaten (Name, Antriebe …) gewinnen beim
+    Abgleich weiterhin lokal, Änderungen von Mitspielern kommen nicht an
 
 KAMPAGNE
 [ ] Entfernen propagiert via Sync (entferntes Gerät erkennt Ausschluss beim Poll)

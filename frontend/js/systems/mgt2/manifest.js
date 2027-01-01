@@ -52,6 +52,9 @@ const Mgt2System = {
   // wie jeder andere Vertragsschlüssel auch.
   diceDefault: '2D6',
 
+  // Rotes Farbschema der ganzen App, solange das aktive Schiff im Gefecht ist
+  isAlert: character => ShipBattle.isActive(character),
+
   // Kalender-Vertrag (Phase 2): In-Game-Datumsfelder der Kern-Seiten —
   // Widget, Placeholder und Label kommen von hier, siehe mgt2/calendar.js.
   calendar: Mgt2Calendar,

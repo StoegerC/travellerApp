@@ -232,3 +232,40 @@ test('mergeCharacter: fehlende Teil-Objekte (leerer Remote-Stand) werfen nicht',
   assert.deepStrictEqual(merged.ships.map(s => s.id), ['s']);
   assert.ok(Array.isArray(merged.notes.sessions));
 });
+
+// ── Schiffszustand feldweise (Gefechtsstand) ───────────────────────────────
+
+test('_mergeShip: verschiedene Stationen ueberschreiben sich nicht, spaeterer Stempel gewinnt je Feld', () => {
+  const base = { id: 's', hullCurrent: 40, critHits: {}, battle: { range: 3 }, fieldTs: {} };
+  const a = structuredClone(base), b = structuredClone(base);
+  a.hullCurrent = 30; SyncMerge.stampShip(a, base, '2027-01-01T10:00:00.000Z');
+  b.battle.sensorLock = true; b.critHits.sensors = [true]; SyncMerge.stampShip(b, base, '2027-01-01T10:00:01.000Z');
+  for (const m of [SyncMerge._mergeShip(a, b), SyncMerge._mergeShip(b, a)]) {
+    assert.equal(m.hullCurrent, 30);
+    assert.equal(m.battle.sensorLock, true);
+    assert.equal(m.battle.range, 3);
+    assert.deepEqual(m.critHits.sensors, [true]);
+  }
+});
+
+test('_mergeShip: entfernte Schluessel (Gefecht beendet) setzen sich durch', () => {
+  const base = { id: 's', battle: { turn: { round: 2, phase: 1 } }, fieldTs: { 'battle.turn': '2027-01-01T09:00:00.000Z' } };
+  const ended = structuredClone(base); delete ended.battle.turn;
+  SyncMerge.stampShip(ended, base, '2027-01-01T10:00:00.000Z');
+  assert.equal(SyncMerge._mergeShip(base, ended).battle.turn, undefined);
+  assert.equal(SyncMerge._mergeShip(ended, base).battle.turn, undefined);
+});
+
+test('_mergeShip: ohne Stempel gewinnt lokal (Altbestand)', () => {
+  assert.equal(SyncMerge._mergeShip({ id: 's', hullCurrent: 1 }, { id: 's', hullCurrent: 2 }).hullCurrent, 1);
+});
+
+test('stampShip: gemergte Werte behalten ihren Stempel, Rueckgaengig stempelt neu', () => {
+  const prev = { id: 's', hullCurrent: 40, fieldTs: { hullCurrent: '2027-01-01T10:00:00.000Z' } };
+  const merged = { id: 's', hullCurrent: 30, fieldTs: { hullCurrent: '2027-01-01T11:00:00.000Z' } };
+  assert.equal(SyncMerge.stampShip(merged, prev, '2027-01-01T12:00:00.000Z'), false);
+  assert.equal(merged.fieldTs.hullCurrent, '2027-01-01T11:00:00.000Z');
+  const undone = { id: 's', hullCurrent: 40, fieldTs: {} };
+  assert.equal(SyncMerge.stampShip(undone, merged, '2027-01-01T12:00:00.000Z'), true);
+  assert.equal(undone.fieldTs.hullCurrent, '2027-01-01T12:00:00.000Z');
+});

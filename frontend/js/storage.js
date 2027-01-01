@@ -98,9 +98,12 @@ const Storage = {
   saveCharacter(character) {
     this.lastError = null;
     try {
-      const json     = character.toJSON();
-      const idx      = this._cache.findIndex(c => c.id === json.id);
+      const idx      = this._cache.findIndex(c => c.id === character.id);
       const prevJson = idx >= 0 ? this._cache[idx] : null;
+      // Feld-Zeitstempel für gemeinsam geführte Schiffe (siehe SyncMerge)
+      (character.ships || []).forEach(s =>
+        SyncMerge.stampShip(s, prevJson?.ships?.find(p => p.id === s.id)));
+      const json     = character.toJSON();
       // Dirty-Check: nur pushen wenn sich wirklich was geändert hat. Zentraler
       // Ort, weil praktisch jede Mutation im Code (auch Button-Klicks ohne
       // input/change-Event) über diese Funktion läuft. Verhindert u.a., dass

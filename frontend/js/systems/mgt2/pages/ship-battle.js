@@ -4,7 +4,12 @@
  *
  * Arbeitet auf denselben Feldern wie Status/Krit. Treffer/Bewaffnung
  * (hullCurrent, critHits, weapons[]), eigene Daten liegen in ship.battle:
- *   { range: 0–6, rangeDm: number[7] | fehlt = Vorgabe }
+ *   turn       { round, phase } | fehlt = kein Gefecht
+ *   range      0–6, rangeDm number[7] | fehlt = Vorgabe
+ *   thrustMove, thrustEvade, aidDm, leadDm, ewDm   gelten für die laufende Runde
+ *   sensorLock boolean
+ * Jeder Schlüssel wird beim Abgleich einzeln gemerged (SyncMerge.stampShip),
+ * darum können mehrere Spieler gleichzeitig ihre Station bedienen.
  */
 const ShipBattle = {
   _RANGES: ['Anliegend', 'Nah', 'Kurz', 'Mittel', 'Weit', 'Sehr weit', 'Entfernt'],
@@ -27,8 +32,22 @@ const ShipBattle = {
     sensors:       ['M468 174H644Q628 238 560 262L468 268Z', 546, 222],
   },
 
-  _otherDm: 0,        // flüchtig: Hilfe von Pilot/Kapitän usw.
-  _bonusDie: false,   // flüchtig: Zusatzwürfel, z.B. durch Sensor Lock
+  _PHASES: ['Manöver', 'Angriff', 'Aktionen'],
+  _STATIONS: [
+    { id: 'pilot',   label: 'Pilot',     roles: ['Pilot', 'Co-Pilot'], phase: 0 },
+    { id: 'gunner',  label: 'Schütze',   roles: ['Schütze'],           phase: 1 },
+    { id: 'engineer', label: 'Ingenieur', roles: ['Ingenieur'],        phase: 2 },
+    { id: 'sensors', label: 'Sensoren',  roles: ['Sensor-Operator'],   phase: 2 },
+    { id: 'captain', label: 'Kapitän',   roles: ['Kapitän'],           phase: 2 },
+  ],
+  _ROUND_KEYS: ['thrustMove', 'thrustEvade', 'aidDm', 'leadDm', 'ewDm'],
+  _POLL_MS: 4000,
+
+  _station: null,     // gerade angezeigte Station (nur dieses Gerät)
+  _seenTurn: null,    // zuletzt gerenderte Runde/Phase, erkennt Wechsel
+  _pollTimer: null,
+  _otherDm: 0,        // flüchtig: sonstige Umstände
+  _bonusDie: false,   // flüchtig: Zusatzwürfel aus anderer Quelle als Sensor Lock
   _roll: null,        // { key, dice, drop, dm, total, label, rolling }
 
   _esc(s) { return ShipPage._esc(s); },
@@ -57,16 +76,72 @@ const ShipBattle = {
 
   _attackParts(ship, w, char) {
     const skillName = ['bay', 'spinal'].includes(w.type) ? 'Gunner: Capital' : 'Gunner: Turret';
-    const skill = (char.skills || []).find(s => s.name === skillName && !s._deleted);
     const parts = [
-      [skillName, skill ? parseInt(skill.level) || 0 : -3],
-      ['GES', CombatPage._getAttr(char, 'dexterity').dm],
+      this._skillPart(char, skillName),
+      this._attrPart(char, 'dexterity'),
     ];
     if (parseInt(w.dm)) parts.push(['Waffe', parseInt(w.dm)]);
     // Waffen mit Reichweite „Spezial“ (z.B. Raketen) kennen keinen Entfernungs-DM
     if (!/spe[zc]ial/i.test(w.range || '')) parts.push(['Entfernung', this._rangeDm(ship)[this._range(ship)]]);
+    if (this._val(ship, 'aidDm'))  parts.push(['Pilot', this._val(ship, 'aidDm')]);
+    if (this._val(ship, 'leadDm')) parts.push(['Führung', this._val(ship, 'leadDm')]);
     if (this._otherDm) parts.push(['Weitere', this._otherDm]);
     return parts;
+  },
+
+  _val(ship, key) { return ship.battle?.[key] || 0; },
+  _sum(parts) { return parts.reduce((s, p) => s + p[1], 0); },
+  _hasBonusDie(ship) { return this._bonusDie || !!ship.battle?.sensorLock; },
+
+  _skillPart(char, name) {
+    const skill = (char.skills || []).find(s => s.name === name && !s._deleted);
+    return [name, skill ? parseInt(skill.level) || 0 : -3];
+  },
+  _attrPart(char, key) { return [Mgt2System.characteristicLabels[key], CombatPage._getAttr(char, key).dm]; },
+
+  // Schub aus dem Freitext „M-Antrieb“ („2G“, „Thrust 4“); null = unbekannt
+  _thrust(ship) {
+    const m = String(ship.mDrive || '').match(/\d+/);
+    return m ? parseInt(m[0]) : null;
+  },
+
+  _checks(ship, char) {
+    const tons  = parseFloat(ship.tonnage) || 0;
+    const pilot = tons > 5000 ? 'Pilot: Capital Ships' : tons && tons < 100 ? 'Pilot: Small Craft' : 'Pilot: Spacecraft';
+    const ew    = this._val(ship, 'ewDm');
+    return {
+      pilot:      { label: 'Pilotenprobe', parts: [this._skillPart(char, pilot), this._attrPart(char, 'dexterity')] },
+      sensors:    { label: 'Sensorprobe',  parts: [this._skillPart(char, 'Electronics: Sensors'), this._attrPart(char, 'intelligence'), ...(ew ? [['EW', ew]] : [])] },
+      tactics:    { label: 'Taktikprobe',  parts: [this._skillPart(char, 'Tactics: Naval'), this._attrPart(char, 'intelligence')] },
+      leadership: { label: 'Führungsprobe', parts: [this._skillPart(char, 'Leadership'), this._attrPart(char, 'socialStatus')] },
+    };
+  },
+
+  _repairCheck(char, key) {
+    const skill = { 'm-drive': 'Engineer: M-Drive', 'j-drive': 'Engineer: J-Drive', 'power-plant': 'Engineer: Power Plant' }[key] || 'Mechanic';
+    return { label: 'Reparatur', parts: [this._skillPart(char, skill), this._attrPart(char, 'education')] };
+  },
+
+  _myRoles(ship, char) { return ship.crewRoles?.[char.id]?.roles || []; },
+
+  isActive(char) {
+    const ship = char && ShipPage._ship(char);
+    return !!ship?.battle?.turn;
+  },
+
+  // Beim Phasenwechsel zur eigenen Station springen, die jetzt dran ist;
+  // sonst die gewählte behalten.
+  _pickStation(ship, char) {
+    const mine = this._STATIONS.filter(s => s.roles.some(r => this._myRoles(ship, char).includes(r)));
+    const turn = ship.battle?.turn;
+    const seen = turn ? `${ship.id}|${turn.round}|${turn.phase}` : ship.id;
+    if (seen !== this._seenTurn) {
+      this._seenTurn = seen;
+      const due = turn && mine.find(s => s.phase === turn.phase);
+      if (due) this._station = due.id;
+    }
+    if (!this._station) this._station = (mine[0] || this._STATIONS[1]).id;
+    return this._station;
   },
 
   // „2D6+3“, „2D“, „4W6“, „1Dx10“ → { count, mod, mult }; null wenn nicht würfelbar
@@ -98,7 +173,7 @@ const ShipBattle = {
   // ── Render ───────────────────────────────────────────────────────────────
 
   render(ship, char) {
-    return `<div class="gb">
+    return `<div class="gb-page">${this._renderTurn(ship)}<div class="gb">
       <div class="gb-col">
         <div class="gb-panel">
           <div class="gb-head"><h3>Zustand</h3><span class="gb-hint">System antippen, um Schaden zu setzen</span></div>
@@ -114,9 +189,90 @@ const ShipBattle = {
             <button class="gb-range${i === this._range(ship) ? ' active' : ''}" data-act="range:${i}" aria-pressed="${i === this._range(ship)}">
               ${r}<small>${this._fmt(this._rangeDm(ship)[i])}</small></button>`).join('')}</div>
         </div>
-        <div class="gb-panel">${this._renderGunner(ship, char)}</div>
+        <div class="gb-panel">${this._renderStations(ship, char)}</div>
       </div>
+    </div></div>`;
+  },
+
+  _renderTurn(ship) {
+    const turn = ship.battle?.turn;
+    if (!turn) {
+      return `<div class="gb-turn"><button class="gb-btn gb-btn-hit" data-act="start">Auf Gefechtsstation!</button></div>`;
+    }
+    return `<div class="gb-turn">
+      <span class="gb-round">Runde ${turn.round}</span>
+      <ol class="gb-phases">${this._PHASES.map((p, i) =>
+        `<li class="${i === turn.phase ? 'active' : ''}"${i === turn.phase ? ' aria-current="step"' : ''}>${p}</li>`).join('')}</ol>
+      <button class="gb-btn gb-btn-primary" data-act="next">${turn.phase < 2 ? `Weiter: ${this._PHASES[turn.phase + 1]}` : `Runde ${turn.round + 1} starten`}</button>
+      <button class="gb-btn" data-act="end">Gefecht beenden</button>
     </div>`;
+  },
+
+  _renderStations(ship, char) {
+    const current = this._pickStation(ship, char);
+    const crew    = ship.crewRoles || {};
+    const holder  = st => Object.entries(crew)
+      .filter(([, c]) => st.roles.some(r => (c.roles || []).includes(r)))
+      .map(([id, c]) => id === char.id ? 'Du' : c.name).join(', ');
+    const view = { pilot: '_renderPilot', gunner: '_renderGunner', engineer: '_renderEngineer', sensors: '_renderSensors', captain: '_renderCaptain' }[current];
+    return `<div class="gb-stations">${this._STATIONS.map(st => `
+        <button class="gb-station${st.id === current ? ' active' : ''}${ship.battle?.turn?.phase === st.phase ? ' due' : ''}"
+          data-act="station:${st.id}" aria-pressed="${st.id === current}">${st.label}<small>${this._esc(holder(st)) || 'frei'}</small></button>`).join('')}</div>
+      ${this._myRoles(ship, char).length ? '' : `<div class="gb-head"><span class="gb-hint">Du hast noch keine Rolle an Bord.</span>
+        <button class="gb-link" data-act="tab:crew">Rolle wählen</button></div>`}
+      ${this[view](ship, char)}`;
+  },
+
+  _renderStep(ship, key, title, hint, signed) {
+    const v = this._val(ship, key);
+    return `<div class="gb-item"><div><b>${title}</b><br><span class="gb-hint">${hint}</span></div>
+      <span class="gb-step">
+        <button class="gb-btn" data-act="step:${key}:-1" aria-label="${title} verringern">−</button>
+        <b>${signed ? this._fmt(v) : v}</b>
+        <button class="gb-btn" data-act="step:${key}:1" aria-label="${title} erhöhen">+</button></span></div>`;
+  },
+
+  _renderCheck(key, check, extra = '') {
+    return `<div class="gb-weapon">
+      <div class="gb-head"><h4>${check.title || check.label}</h4><span class="gb-dm">DM ${this._fmt(this._sum(check.parts))}</span></div>
+      <div class="gb-parts">${check.parts.map(p => `<span>${this._esc(p[0])} <b>${this._fmt(p[1])}</b></span>`).join('')}</div>
+      <div class="gb-row"><button class="gb-btn gb-btn-primary" data-act="check:${key}">${check.label} würfeln</button>${extra}</div>
+      ${this._renderRoll(key)}</div>`;
+  },
+
+  _renderPilot(ship, char) {
+    const max  = this._thrust(ship);
+    const used = this._val(ship, 'thrustMove') + this._val(ship, 'thrustEvade');
+    return `<div class="gb-head"><h3>Schub</h3><b>${max === null ? `${used} eingesetzt` : `${Math.max(0, max - used)} von ${max} frei`}</b></div>
+      ${max === null ? '<p class="gb-hint">Trage in der Übersicht den M-Antrieb ein (z.B. 2G), dann zählt die App den freien Schub mit.</p>' : ''}
+      ${this._renderStep(ship, 'thrustMove', 'Entfernung ändern', 'Schub für Annähern oder Absetzen')}
+      ${this._renderStep(ship, 'thrustEvade', 'Ausweichen', 'Schub für Ausweichmanöver')}
+      ${this._renderStep(ship, 'aidDm', 'Schützen helfen', 'Geht direkt in den Angriffs-DM', true)}
+      ${this._renderCheck('pilot', this._checks(ship, char).pilot)}`;
+  },
+
+  _renderEngineer(ship, char) {
+    const broken = ShipPage._CRIT_SYSTEMS.filter(s => this._critLevel(ship, s.key));
+    if (!broken.length) {
+      return '<h3 class="gb-title">Beschädigte Systeme</h3><p class="gb-hint">Alles in Ordnung. Beschädigte Systeme erscheinen hier von selbst.</p>';
+    }
+    return '<h3 class="gb-title">Beschädigte Systeme</h3>' + broken.map(s => this._renderCheck(`repair-${s.key}`,
+      { ...this._repairCheck(char, s.key), title: `${s.label}, Stufe ${this._critLevel(ship, s.key)}` },
+      `<button class="gb-btn" data-act="fixed:${s.key}">Ist repariert</button>`)).join('');
+  },
+
+  _renderSensors(ship, char) {
+    const lock = !!ship.battle?.sensorLock;
+    return `<div class="gb-item"><div><b>Sensor Lock</b><br><span class="gb-hint">Gibt dem Schützen einen Bonuswürfel</span></div>
+        <button class="gb-btn${lock ? ' active' : ''}" data-act="lock" aria-pressed="${lock}">${lock ? 'Aktiv' : 'Inaktiv'}</button></div>
+      ${this._renderStep(ship, 'ewDm', 'EW-DM', 'Elektronische Kriegsführung, geht in die Sensorprobe', true)}
+      ${this._renderCheck('sensors', this._checks(ship, char).sensors)}`;
+  },
+
+  _renderCaptain(ship, char) {
+    const c = this._checks(ship, char);
+    return this._renderStep(ship, 'leadDm', 'Führung', 'Geht direkt in den Angriffs-DM des Schützen', true)
+      + this._renderCheck('leadership', c.leadership) + this._renderCheck('tactics', c.tactics);
   },
 
   _renderShip(ship) {
@@ -170,12 +326,11 @@ const ShipBattle = {
 
   _renderGunner(ship, char) {
     const weapons = (ship.weapons || []).filter(w => !w._deleted);
-    const head = `<div class="gb-head"><h3>Schütze</h3></div>`;
     if (!weapons.length) {
-      return head + `<p class="gb-hint">Keine Waffen eingetragen.</p>
+      return `<p class="gb-hint">Keine Waffen eingetragen.</p>
         <button class="gb-btn" data-act="tab:weapons">Zur Bewaffnung</button>`;
     }
-    return head + `<div class="gb-row gb-mods">
+    return `<div class="gb-row gb-mods">
         <span class="gb-step"><span>Weitere DM</span>
           <button class="gb-btn" data-act="other:-1" aria-label="Weitere DM verringern">−</button>
           <b>${this._fmt(this._otherDm)}</b>
@@ -191,9 +346,9 @@ const ShipBattle = {
     const ammo   = parseInt(w.ammo) || 0;
     const id     = this._esc(w.id);
     return `<div class="gb-weapon">
-      <div class="gb-head"><h4>${this._esc(w.name || '–')}</h4><span class="gb-dm">DM ${this._fmt(parts.reduce((s, p) => s + p[1], 0))}</span></div>
+      <div class="gb-head"><h4>${this._esc(w.name || '–')}</h4><span class="gb-dm">DM ${this._fmt(this._sum(parts))}</span></div>
       <div class="gb-parts">${parts.map(p => `<span>${this._esc(p[0])} <b>${this._fmt(p[1])}</b></span>`).join('')}
-        ${this._bonusDie ? '<span>3 Würfel, beste 2</span>' : ''}${w.range ? `<span>Reichweite ${this._esc(w.range)}</span>` : ''}${w.traits ? `<span>${this._esc(w.traits)}</span>` : ''}</div>
+        ${this._hasBonusDie(ship) ? `<span>${ship.battle?.sensorLock ? 'Sensor Lock: ' : ''}3 Würfel, beste 2</span>` : ''}${w.range ? `<span>Reichweite ${this._esc(w.range)}</span>` : ''}${w.traits ? `<span>${this._esc(w.traits)}</span>` : ''}</div>
       <div class="gb-row">
         <button class="gb-btn gb-btn-primary" data-act="attack:${id}"${hasMag && ammo < 1 ? ' disabled' : ''}>Angriff würfeln</button>
         <button class="gb-btn" data-act="damage:${id}"${dmg ? '' : ' disabled'}>Schaden ${this._esc(w.damage || '–')}</button>
@@ -223,9 +378,9 @@ const ShipBattle = {
   // Neu rendern und den Tastaturfokus auf demselben Bedienelement halten
   _refresh() {
     if (!this._isOpen()) return;
-    const act = document.activeElement?.closest?.('.gb [data-act]')?.dataset.act;
+    const act = document.activeElement?.closest?.('.gb-page [data-act]')?.dataset.act;
     App.renderCurrentPage();
-    if (act) document.querySelector(`.gb [data-act="${CSS.escape(act)}"]`)?.focus({ preventScroll: true });
+    if (act) document.querySelector(`.gb-page [data-act="${CSS.escape(act)}"]`)?.focus({ preventScroll: true });
   },
 
   // Schiff bei jeder Aktion frisch nachschlagen: der Kampagnen-Poll ersetzt die
@@ -275,6 +430,55 @@ const ShipBattle = {
       case 'sys':        this._showSystem(ship, a); break;
       case 'range-edit': this._showRangeDm(ship); break;
       case 'tab':        ShipPage._activeTab = a; App.renderCurrentPage(); break;
+      case 'station':    this._station = a; this._refresh(); break;
+      case 'start':
+        this._change(s => { s.battle = { ...s.battle, turn: { round: 1, phase: 0 } }; });
+        this._refresh();
+        break;
+      case 'next':
+        this._change(s => {
+          const t = s.battle.turn;
+          s.battle = t.phase < 2
+            ? { ...s.battle, turn: { ...t, phase: t.phase + 1 } }
+            : { ...this._resetRound(s.battle), turn: { round: t.round + 1, phase: 0 } };
+        });
+        this._roll = null;
+        this._refresh();
+        break;
+      case 'end':
+        if (!confirm('Gefecht für die ganze Crew beenden? Schäden am Schiff bleiben bestehen.')) break;
+        this._change(s => {
+          s.battle = this._resetRound(s.battle);
+          delete s.battle.turn;
+          delete s.battle.sensorLock;
+        });
+        this._roll = null;
+        this._refresh();
+        break;
+      case 'step': {
+        const next = this._val(ship, a) + parseInt(b);
+        const max  = this._thrust(ship);
+        if (a.startsWith('thrust')) {
+          const used = this._val(ship, 'thrustMove') + this._val(ship, 'thrustEvade');
+          if (next < 0 || (parseInt(b) > 0 && max !== null && used >= max)) break;
+        }
+        this._change(s => { s.battle = { ...s.battle, [a]: Math.max(-20, Math.min(99, next)) }; });
+        this._refresh();
+        break;
+      }
+      case 'lock':
+        this._change(s => { s.battle = { ...s.battle, sensorLock: !s.battle?.sensorLock }; });
+        this._refresh();
+        break;
+      case 'fixed':
+        this._change(s => this._setCritLevel(s, a, 0));
+        this._refresh();
+        break;
+      case 'check': {
+        const check = a.startsWith('repair-') ? this._repairCheck(char, a.slice(7)) : this._checks(ship, char)[a];
+        if (check) this._startRoll(a, 2, { dm: this._sum(check.parts), label: check.label });
+        break;
+      }
       case 'other':      this._otherDm = Math.max(-20, Math.min(20, this._otherDm + parseInt(a))); this._refresh(); break;
       case 'bonus':      this._bonusDie = !this._bonusDie; this._refresh(); break;
       case 'range':
@@ -289,9 +493,10 @@ const ShipBattle = {
       case 'attack': {
         const w = this._weapon(ship, a);
         if (!w || this._roll?.rolling) break;
-        const dm = this._attackParts(ship, w, char).reduce((s, p) => s + p[1], 0);
+        const dm    = this._sum(this._attackParts(ship, w, char));
+        const bonus = this._hasBonusDie(ship);
         if (w.ammoMax != null && w.ammoMax !== '') this._changeAmmo(a, -1);
-        this._startRoll(a, this._bonusDie ? 3 : 2, { dm, dropLowest: this._bonusDie, label: 'Angriff' });
+        this._startRoll(a, bonus ? 3 : 2, { dm, dropLowest: bonus, label: 'Angriff' });
         break;
       }
       case 'damage': {
@@ -300,6 +505,25 @@ const ShipBattle = {
         break;
       }
     }
+  },
+
+  _resetRound(battle) {
+    const next = { ...battle };
+    this._ROUND_KEYS.forEach(k => delete next[k]);
+    return next;
+  },
+
+  // Solange der Gefechtsstand offen ist, öfter als der normale Kampagnen-Poll
+  // abgleichen (304 ohne Änderung, daher günstig).
+  _startPoll() {
+    if (this._pollTimer || !window.currentCharacter?.campaignId) return;
+    let busy = false;
+    this._pollTimer = setInterval(async () => {
+      if (!this._isOpen()) { clearInterval(this._pollTimer); this._pollTimer = null; return; }
+      if (busy || document.visibilityState !== 'visible') return;
+      busy = true;
+      try { await App._syncCampaign(); } finally { busy = false; }
+    }, this._POLL_MS);
   },
 
   _changeAmmo(id, delta) {
@@ -316,7 +540,7 @@ const ShipBattle = {
   // render() liefert das HTML, onAct(name, overlay) behandelt [data-dlg]-Buttons.
   _dialog(title, html, onAct, onInput) {
     this._closeDialog();
-    const opener  = document.activeElement?.closest?.('.gb [data-act]')?.dataset.act;
+    const opener  = document.activeElement?.closest?.('.gb-page [data-act]')?.dataset.act;
     const overlay = document.createElement('div');
     overlay.className = 'traits-modal-overlay gb-dialog';
     overlay.innerHTML = `<div class="traits-modal" role="dialog" aria-modal="true" aria-label="${this._esc(title)}">
@@ -329,7 +553,7 @@ const ShipBattle = {
       overlay.remove();
       document.removeEventListener('keydown', onKey, true);
       this._closeDialog = () => {};
-      if (opener) document.querySelector(`.gb [data-act="${CSS.escape(opener)}"]`)?.focus({ preventScroll: true });
+      if (opener) document.querySelector(`.gb-page [data-act="${CSS.escape(opener)}"]`)?.focus({ preventScroll: true });
     };
     this._closeDialog = close;
     overlay.addEventListener('click', e => {
@@ -471,8 +695,9 @@ const ShipBattle = {
   // ── Listener ─────────────────────────────────────────────────────────────
 
   attachListeners() {
-    const root = document.querySelector('#ship-page .gb');
+    const root = document.querySelector('#ship-page .gb-page');
     if (!root) return;
+    this._startPoll();
     root.addEventListener('click', e => {
       const el = e.target.closest('[data-act]');
       if (el && !el.disabled) this._run(el.dataset.act);
