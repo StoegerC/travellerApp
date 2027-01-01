@@ -7,6 +7,13 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **Tastenkürzel für den Bearbeitungsmodus** – `E` wechselt in den Bearbeitungsmodus
+  (nur außerhalb von Eingabefeldern und ohne offenen Dialog), `Strg+E` – auf Mac/iPad
+  mit Tastatur `⌘E` – beendet ihn samt Speichern und Version, auch direkt aus einem
+  Textfeld heraus. Auf Apple-Geräten bleibt `Ctrl+E` frei (dort „ans Zeilenende“).
+  Der Bearbeiten-Knopf zeigt das Kürzel als Tooltip.
+
 ---
 
 ## [3.63.0] – 2026-12-31
