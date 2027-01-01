@@ -15,15 +15,20 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
   wirkungslos). Auf dem Smartphone werden UWP und Erstellt ausgeblendet.
 
 ### Hinzugefügt
-- **Orte: Filter in jeder Spalte** – jeder Spaltenkopf der Orte-Tabelle hat neben der
-  Sortierung einen Trichter-Knopf. Auswahl-Filter: Kartenverknüpfung (verknüpft / nicht
-  verknüpft), Sektor (aus den eingetragenen Orten), Status, Kampagne (in / nicht in der
-  Kampagne). Text-Filter mit Live-Suche („enthält …“): Name, In-Game, UWP, Erstellt – bei
-  In-Game und UWP zusätzlich „nur ausgefüllt / nur leer“. Aktive Filter sind am
-  hervorgehobenen Trichter und als Chips über der Tabelle zu sehen und dort einzeln oder
-  gesammelt entfernbar. Filter bleiben beim Umsortieren erhalten, Orte von Mitspielern
-  werden mitgefiltert; passt nichts, erscheint ein Hinweis. Ersetzt das bisherige
-  Suchfeld und das Status-Auswahlfeld über der Tabelle.
+- **Einheitliche Spaltenfilter in allen Listentabellen** – Journal, Orte, Quests, Ausrüstung
+  (Nahkampf, Fernkampf, Rüstung, Sonstiges), Schiffswaffen, Fracht und die Liste der
+  Cloud-Charaktere haben je Spalte einen Trichter-Knopf: Auswahl (z.B. Sektor, Status, TL)
+  oder Textsuche („enthält …“, bei teils leeren Spalten auch „nur ausgefüllt / nur leer“).
+  Aktive Filter stehen als entfernbare Chips über der Tabelle und bleiben beim Sortieren
+  und Seitenwechsel erhalten. Ausrüstung, Schiffswaffen und Fracht sind dadurch auch
+  sortierbar; dort gibt es Filter und Sortierung nur im Lesemodus.
+  - Journal: Der Titel-Filter durchsucht auch den Text. Personen, Orte, Quests und Events
+    stecken in der Detail-Spalte und lassen sich kombinieren.
+  - Quests: Status ist eine eigene Spalte (anfangs auf „Aktiv“ gefiltert); die immer leeren
+    Spalten In-Game und Real entfallen.
+  - Ersetzt die Suchfelder und Auswahlfelder über Journal, Orte und Quests.
+  - Technisch ein gemeinsames Modul (`js/table-filter.js`), über `data-f`-Attribute
+    am Spaltenkopf konfiguriert.
 
 ---
 

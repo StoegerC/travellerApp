@@ -14,11 +14,8 @@ const NotesPage = {
   _prefillLocation: null,
   _notesSort:       { sessions: 'createdAt', persons: 'name', locations: 'name', quests: 'createdAt' },
   _notesDir:        { sessions: 'desc', persons: 'asc', locations: 'asc', quests: 'desc' },
-  _questFilterVal:  'active',
   _personFavOnly:   false,   // Personen-Filter „Nur Favoriten“
   _personActiveOnly: false,  // Personen-Filter „Nur aktive Session“
-  // Spaltenfilter der Orte-Tabelle (Listen-Werte bzw. Suchtext, siehe _LOC_COLS)
-  _locFilter: { linked: '', name: '', sector: '', status: '', date: '', uwp: '', camp: '', created: '' },
   _PCARD_COLS_KEY:   'traveller_person_cols', // Porträts pro Zeile (pro Gerät)
   _PCARD_COLS_MIN:   2,
   _PCARD_COLS_MAX:   8,      // Smartphone: höchstens 5 (siehe _personColsMax)
@@ -233,8 +230,8 @@ const NotesPage = {
         return sa.localeCompare(sb) * mul || (a.name || '').localeCompare(b.name || '');
       }
       if (sort === 'status') {
-        const order = { visited: 0, known: 1, rumor: 2 };
-        return ((order[a.status] ?? 1) - (order[b.status] ?? 1)) * mul || (a.name || '').localeCompare(b.name || '');
+        const order = { visited: 0, known: 1, rumor: 2, active: 0, backlog: 1, completed: 2, failed: 3 };
+        return ((order[a.status] ?? 1) - (order[b.status] ?? 1)) * mul || (a.name || a.title || '').localeCompare(b.name || b.title || '');
       }
       const ca = a.createdAt || a.id || '', cb = b.createdAt || b.id || '';
       return (ca > cb ? 1 : ca < cb ? -1 : 0) * mul;
@@ -255,165 +252,13 @@ const NotesPage = {
     </div>`;
   },
 
-  _th(tab, sort, label, cls = '') {
-    if (!sort) return `<th class="nt-col-head${cls ? ' '+cls : ''}">${label}</th>`;
+  // attrs: Filter-Attribute für TableFilter (data-f …, siehe table-filter.js)
+  _th(tab, sort, label, cls = '', attrs = '') {
+    if (!sort) return `<th class="nt-col-head${cls ? ' '+cls : ''}" ${attrs}>${label}</th>`;
     const active = this._notesSort[tab] === sort;
     const dir    = active ? (this._notesDir[tab] || 'asc') : '';
     const arrow  = active ? (dir === 'asc' ? ' ↑' : ' ↓') : ' ↕';
-    return `<th class="nt-col-head nt-sortable${active ? ' nt-sort-active' : ''}${cls ? ' '+cls : ''}" data-tab="${tab}" data-sort="${sort}">${label}${arrow}</th>`;
-  },
-
-  // Spaltenkopf mit Sortierung UND Filter-Knopf (Trichter). Der Knopf öffnet
-  // ein Auswahlmenü (_openColFilter); Tipp auf den Rest des Kopfs sortiert.
-  // Ohne sort-Schlüssel (Verknüpfungsspalte) nur der Filter.
-  _thFilter(tab, sort, label, cls, filterKey) {
-    const name = this._LOC_COLS[filterKey].name;
-    const th = sort
-      ? this._th(tab, sort, label, (cls ? cls + ' ' : '') + 'nt-filter-head')
-      : `<th class="nt-col-head nt-filter-head${cls ? ' ' + cls : ''}">${label}</th>`;
-    const btn = `<button type="button" class="nt-filter-btn${this._locFilter[filterKey] ? ' is-active' : ''}" data-filter="${filterKey}"
-        aria-label="${this._esc(name)} filtern" aria-haspopup="true" title="${this._esc(name)} filtern">${Icons.svg('funnel', 'nt-filter-icon')}</button>`;
-    return th.replace(/<\/th>$/, btn + '</th>');
-  },
-
-  // Filterbare Spalten der Orte-Tabelle. attr = data-Attribut der Zeile.
-  // list: feste Auswahl, text: „enthält …“ (presence: zusätzlich ausgefüllt/leer)
-  _LOC_COLS: {
-    linked:  { name: 'Kartenverknüpfung', type: 'list', attr: 'linked' },
-    name:    { name: 'Name',      type: 'text', attr: 'name' },
-    sector:  { name: 'Sektor',    type: 'list', attr: 'sector' },
-    status:  { name: 'Status',    type: 'list', attr: 'locstatus' },
-    date:    { name: 'In-Game',   type: 'text', attr: 'date', presence: true },
-    uwp:     { name: 'UWP',       type: 'text', attr: 'uwp',  presence: true },
-    camp:    { name: 'Kampagne',  type: 'list', attr: 'camp' },
-    created: { name: 'Erstellt',  type: 'text', attr: 'created' },
-  },
-  _FILLED: '\u0001filled',
-  _EMPTY:  '\u0001empty',
-
-  // Optionen der Listen-Filter: [{ v, l }]
-  _locFilterOptions(key) {
-    if (key === 'linked') return [
-      { v: '1', l: 'Mit Karte verknüpft' }, { v: '0', l: 'Nicht verknüpft' }];
-    if (key === 'status') return [
-      { v: 'visited', l: 'Besucht' }, { v: 'known', l: 'Bekannt' }, { v: 'rumor', l: 'Gerücht' }];
-    if (key === 'camp') return [
-      { v: '1', l: 'In der Kampagne' }, { v: '0', l: 'Nicht in der Kampagne' }];
-    if (key === 'sector') {
-      const data = this._dVisible(App.currentCharacter);
-      const all  = [...data.locations, ...this._extEntries('locations')];
-      return [...new Map(all.map(l => this._locSector(l)).filter(Boolean)
-        .map(sec => [sec.toLowerCase(), sec])).values()]
-        .sort((a, b) => a.localeCompare(b))
-        .map(sec => ({ v: sec.toLowerCase(), l: sec }));
-    }
-    return [];
-  },
-
-  // Passt ein Zeilenwert zum Filter der Spalte?
-  _locFilterMatch(key, value) {
-    const f = this._locFilter[key];
-    if (!f) return true;
-    const v = value || '';
-    if (this._LOC_COLS[key].type === 'list') return v === f;
-    if (f === this._FILLED) return !!v;
-    if (f === this._EMPTY)  return !v;
-    return v.includes(f.toLowerCase());
-  },
-
-  // Anzeigetext eines aktiven Filters (für die Chips)
-  _locFilterText(key) {
-    const f = this._locFilter[key];
-    if (this._LOC_COLS[key].type === 'list')
-      return this._locFilterOptions(key).find(o => o.v === f)?.l || f;
-    if (f === this._FILLED) return 'nur ausgefüllt';
-    if (f === this._EMPTY)  return 'nur leer';
-    return `„${f}“`;
-  },
-
-  _closeColFilter() {
-    document.querySelector('.nt-filter-menu')?.remove();
-    document.removeEventListener('pointerdown', this._colFilterOutside, true);
-    document.removeEventListener('keydown', this._colFilterKey, true);
-  },
-
-  _openColFilter(btn, onChange) {
-    const key = btn.dataset.filter;
-    const col = this._LOC_COLS[key];
-    const wasOpen = document.querySelector(`.nt-filter-menu[data-filter="${key}"]`);
-    this._closeColFilter();
-    if (wasOpen) return; // zweiter Tipp auf denselben Trichter schließt nur
-
-    const cur = this._locFilter[key] || '';
-    const optBtn = (o) => `<button type="button" role="menuitemradio" aria-checked="${o.v === cur}"
-        class="nt-filter-opt${o.v === cur ? ' is-selected' : ''}" data-v="${this._esc(o.v)}">
-        <span class="nt-filter-check">${o.v === cur ? '✓' : ''}</span>${this._esc(o.l)}</button>`;
-
-    let body;
-    if (col.type === 'text') {
-      const isText = cur && cur !== this._FILLED && cur !== this._EMPTY;
-      body = `<input type="search" class="nt-filter-input" placeholder="enthält …"
-                aria-label="${this._esc(col.name)} enthält" value="${isText ? this._esc(cur) : ''}"
-                autocomplete="off" autocapitalize="off" spellcheck="false">` +
-        (col.presence ? [{ v: this._FILLED, l: 'Nur ausgefüllt' }, { v: this._EMPTY, l: 'Nur leer' }].map(optBtn).join('') : '') +
-        optBtn({ v: '', l: cur ? 'Filter entfernen' : 'Alle anzeigen' });
-    } else {
-      body = [{ v: '', l: 'Alle anzeigen' }, ...this._locFilterOptions(key)].map(optBtn).join('');
-    }
-
-    const menu = document.createElement('div');
-    menu.className = 'nt-filter-menu';
-    menu.dataset.filter = key;
-    menu.setAttribute('role', 'menu');
-    menu.innerHTML = `<div class="nt-filter-menu-title">${this._esc(col.name)}</div>${body}`;
-    document.body.appendChild(menu);
-
-    // Unter dem Knopf platzieren, im Bildschirm halten. Erneut aufgerufen,
-    // wenn die Filter-Chips erscheinen/verschwinden und die Tabelle verrutscht.
-    const place = () => {
-      const r = btn.getBoundingClientRect();
-      const mw = menu.offsetWidth, mh = menu.offsetHeight;
-      const left = Math.min(r.left, window.innerWidth - mw - 8);
-      let top = r.bottom + 4;
-      if (top + mh > window.innerHeight - 8) top = Math.max(8, r.top - mh - 4);
-      menu.style.left = Math.max(8, left) + 'px';
-      menu.style.top  = top + 'px';
-    };
-    place();
-
-    menu.addEventListener('click', e => {
-      const opt = e.target.closest('.nt-filter-opt');
-      if (!opt) return;
-      this._locFilter[key] = opt.dataset.v;
-      this._closeColFilter();
-      onChange();
-    });
-    const input = menu.querySelector('.nt-filter-input');
-    if (input) {
-      // Live filtern beim Tippen; Enter schließt
-      input.addEventListener('input', () => {
-        this._locFilter[key] = input.value.trim();
-        menu.querySelectorAll('.nt-filter-opt').forEach(o => {
-          const sel = !!o.dataset.v && o.dataset.v === this._locFilter[key];
-          o.classList.toggle('is-selected', sel);
-          o.querySelector('.nt-filter-check').textContent = sel ? '✓' : '';
-        });
-        const reset = menu.querySelector('.nt-filter-opt[data-v=""]');
-        if (reset) reset.lastChild.textContent = this._locFilter[key] ? 'Filter entfernen' : 'Alle anzeigen';
-        onChange();
-        place();
-      });
-      input.addEventListener('keydown', e => {
-        if (e.key === 'Enter') { e.preventDefault(); this._closeColFilter(); }
-      });
-    }
-    this._colFilterOutside = (e) => {
-      if (!e.target.closest('.nt-filter-menu') && !e.target.closest('.nt-filter-btn')) this._closeColFilter();
-    };
-    this._colFilterKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); this._closeColFilter(); btn.focus(); } };
-    document.addEventListener('pointerdown', this._colFilterOutside, true);
-    document.addEventListener('keydown', this._colFilterKey, true);
-    (input || menu.querySelector('.is-selected, .nt-filter-opt'))?.focus();
+    return `<th class="nt-col-head nt-sortable${active ? ' nt-sort-active' : ''}${cls ? ' '+cls : ''}" data-tab="${tab}" data-sort="${sort}" ${attrs}>${label}${arrow}</th>`;
   },
 
   // ─────────────────────────────── Haupt-Render ────────────────────────────
@@ -467,56 +312,35 @@ const NotesPage = {
   },
 
   // ─────────────────────────── SESSION JOURNAL ─────────────────────────────
-  // Case-insensitiv dedupliziert (Map nach Kleinschreibung), erste gesehene
-  // Schreibweise wird als Anzeigetext/Filterwert verwendet - sonst zaehlen
-  // "Kampf" und "kampf" als zwei getrennte Filter-Optionen.
-  _usedEventTags(data) {
-    const map = new Map();
-    data.sessions.flatMap(s => s.tags?.events || []).forEach(e => {
-      const key = e.toLowerCase();
-      if (!map.has(key)) map.set(key, e);
-    });
-    return [...map.values()];
-  },
-
   _sessionList(data) {
-    const usedPersonIds   = new Set(data.sessions.flatMap(s => s.tags?.persons   || []));
-    const usedLocationIds = new Set(data.sessions.flatMap(s => s.tags?.locations || []));
-    const filterPersons   = data.persons.filter(p => usedPersonIds.has(p.id));
-    const filterLocations = data.locations.filter(l => usedLocationIds.has(l.id));
-    const filterEvents    = this._usedEventTags(data);
+    // Verknüpfungen + Events eines Eintrags als Mehrfach-Filter der Detail-Spalte
+    const tagsAttr = (s) => {
+      const named = (ids, list, g, pre) => (ids || [])
+        .map(id => list.find(e => e.id === id)).filter(Boolean)
+        .map(e => ({ g, v: pre + e.id, l: e.name || e.title || '–' }));
+      return this._esc(JSON.stringify([
+        ...named(s.tags?.persons,   data.persons,   'Personen', 'p:'),
+        ...named(s.tags?.locations, data.locations, 'Orte',     'l:'),
+        ...named(s.tags?.quests,    data.quests,    App._label('quests'), 'q:'),
+        ...(s.tags?.events || []).map(e => ({ g: 'Events', v: 'e:' + e.toLowerCase(), l: e })),
+      ]));
+    };
+    const titleTd = (s) => `data-fv="${this._esc((s.title || '') + '\n' + (s.content || ''))}"`;
+    const campTd  = (on) => `data-fv="${on ? '1' : '0'}" data-fl="${on ? 'In der Kampagne' : 'Nicht in der Kampagne'}"`;
 
     let html = `<div class="notes-list-header">
-      <div class="person-search-row">
-        <input type="text" id="sessionSearch" class="notes-search" placeholder="${App._label('sessions')} durchsuchen …">
+      <div class="tf-toolbar">
+        ${TableFilter.hintHtml()}
         <button id="addSessionBtn" class="btn-success">+ ${App._label('session')}</button>
       </div>
-      ${filterPersons.length || filterLocations.length || filterEvents.length ? `
-      <div class="session-filter-group">
-        <span class="session-filter-label">Filter</span>
-        <div class="session-filter-fields">
-          ${filterPersons.length ? `<select id="filterSessionPerson">
-            <option value="">Alle Personen</option>
-            ${filterPersons.map(p => `<option value="${this._esc(p.id)}">${this._esc(p.name)}</option>`).join('')}
-          </select>` : ''}
-          ${filterLocations.length ? `<select id="filterSessionLocation">
-            <option value="">Alle Orte</option>
-            ${filterLocations.map(l => `<option value="${this._esc(l.id)}">${this._esc(l.name)}</option>`).join('')}
-          </select>` : ''}
-          ${filterEvents.length ? `<select id="filterSessionEvent">
-            <option value="">Alle Events</option>
-            ${filterEvents.map(e => `<option value="${this._esc(e)}">${this._esc(e)}</option>`).join('')}
-          </select>` : ''}
-        </div>
-      </div>` : ''}
     </div><div class="notes-table-wrap"><table class="notes-table" id="sessionList">
       <thead><tr>
-        ${this._th('sessions','inGameDate','In-Game','nt-date-col')}
-        ${this._th('sessions','title','Titel')}
-        <th class="nt-col-head nt-detail-head">Detail</th>
-        ${this._th('sessions','isCampaign','🏕','nt-camp-col')}
-        ${this._th('sessions','sessionDate','Real','nt-date-col')}
-        ${this._th('sessions','createdAt','Erstellt','nt-date-col')}
+        ${this._th('sessions','inGameDate','In-Game','nt-date-col','data-f="text"')}
+        ${this._th('sessions','title','Titel','','data-f="text" data-fph="Titel oder Text enthält …"')}
+        <th class="nt-col-head nt-detail-head" data-f="tags">Detail</th>
+        ${this._th('sessions','isCampaign','🏕','nt-camp-col','data-f="list" data-fkey="camp" data-fname="Kampagne"')}
+        ${this._th('sessions','sessionDate','Real','nt-date-col','data-f="text"')}
+        ${this._th('sessions','createdAt','Erstellt','nt-date-col','data-f="text"')}
       </tr></thead>
       <tbody>`;
 
@@ -527,15 +351,11 @@ const NotesPage = {
         const events   = (s.tags?.events || []).join(', ');
         const tagCount = (s.tags?.persons?.length||0)+(s.tags?.locations?.length||0)+(s.tags?.quests?.length||0);
         const detail   = [events, tagCount ? `+${tagCount} Verknüpf.` : ''].filter(Boolean).join(' · ');
-        const personIds   = (s.tags?.persons   || []).join(' ');
-        const locationIds = (s.tags?.locations || []).join(' ');
-        html += `<tr class="notes-list-item" data-id="${this._esc(s.id)}"
-                  data-personids="${this._esc(personIds)}"
-                  data-locationids="${this._esc(locationIds)}">
+        html += `<tr class="notes-list-item" data-id="${this._esc(s.id)}">
           <td class="nt-date-col">${this._esc(s.inGameDate || '')}</td>
-          <td><span class="nli-title-inline">${this._esc(s.title || 'Ohne Titel')}</span>${s.isActive ? ' <span class="session-active-badge">Aktiv</span>' : ''}</td>
-          <td class="nt-detail-col">${this._esc(detail)}</td>
-          <td class="nt-camp-col">${s.isCampaign ? '🏕' : ''}</td>
+          <td ${titleTd(s)}><span class="nli-title-inline">${this._esc(s.title || 'Ohne Titel')}</span>${s.isActive ? ' <span class="session-active-badge">Aktiv</span>' : ''}</td>
+          <td class="nt-detail-col" data-ft="${tagsAttr(s)}">${this._esc(detail)}</td>
+          <td class="nt-camp-col" ${campTd(s.isCampaign)}>${s.isCampaign ? '🏕' : ''}</td>
           <td class="nt-date-col">${this._esc(s.sessionDate || '')}</td>
           <td class="nt-date-col nt-created">${(s.createdAt||'').slice(0,10)}</td>
         </tr>`;
@@ -543,9 +363,9 @@ const NotesPage = {
       this._extEntries('sessions').forEach(s => {
         html += `<tr class="camp-ext-row notes-list-item" data-id="${this._esc(s.id)}">
           <td class="nt-date-col">${this._esc(s.inGameDate || '')}</td>
-          <td><span class="nli-title-inline">${this._esc(s.title || 'Ohne Titel')}</span></td>
-          <td class="nt-detail-col"></td>
-          <td class="nt-camp-col">🏕</td>
+          <td ${titleTd(s)}><span class="nli-title-inline">${this._esc(s.title || 'Ohne Titel')}</span></td>
+          <td class="nt-detail-col" data-ft="${tagsAttr(s)}"></td>
+          <td class="nt-camp-col" ${campTd(true)}>🏕</td>
           <td class="nt-date-col">${this._esc(s.sessionDate || '')}</td>
           <td></td>
         </tr>`;
@@ -968,21 +788,20 @@ const NotesPage = {
       allLocs.some(l => l.isCampaign) || this._extEntries('locations').length > 0;
 
     let html = `<div class="notes-list-header">
-      <div class="loc-toolbar">
-        <span class="loc-toolbar-hint">Sortieren: Spaltenname antippen · Filtern: ${Icons.svg('funnel', 'loc-hint-icon')}</span>
+      <div class="tf-toolbar">
+        ${TableFilter.hintHtml()}
         <button id="addLocationBtn" class="btn-success">+ Ort</button>
       </div>
-      <div class="loc-active-filters" id="locActiveFilters" hidden></div>
     </div><div class="notes-table-wrap"><table class="notes-table loc-table" id="locationList">
       <thead><tr>
-        ${this._thFilter('locations', null, '<span class="sr-only">Kartenverknüpfung</span>', 'nt-link-col', 'linked')}
-        ${this._thFilter('locations','name','Name','nt-name-col','name')}
-        ${this._thFilter('locations','sector','Sektor','nt-sector-col','sector')}
-        ${this._thFilter('locations','status','Status','nt-status-col','status')}
-        ${this._thFilter('locations','visitedDate','In-Game','nt-date-col','date')}
-        ${this._thFilter('locations', null, 'UWP', 'nt-detail-head nt-uwp-col', 'uwp')}
-        ${campaignActive ? this._thFilter('locations','isCampaign','🏕','nt-camp-col','camp') : ''}
-        ${this._thFilter('locations','createdAt','Erstellt','nt-date-col nt-created-col','created')}
+        ${this._th('locations', null, '<span class="sr-only">Kartenverknüpfung</span>', 'nt-link-col', 'data-f="list"')}
+        ${this._th('locations','name','Name','nt-name-col','data-f="text"')}
+        ${this._th('locations','sector','Sektor','nt-sector-col','data-f="list"')}
+        ${this._th('locations','status','Status','nt-status-col','data-f="list"')}
+        ${this._th('locations','visitedDate','In-Game','nt-date-col','data-f="text"')}
+        ${this._th('locations', null, 'UWP', 'nt-detail-head nt-uwp-col', 'data-f="text"')}
+        ${campaignActive ? this._th('locations','isCampaign','🏕','nt-camp-col','data-f="list" data-fkey="camp" data-fname="Kampagne"') : ''}
+        ${this._th('locations','createdAt','Erstellt','nt-date-col nt-created-col','data-f="text"')}
       </tr></thead>
       <tbody>`;
 
@@ -991,16 +810,8 @@ const NotesPage = {
       const sector = this._locSector(l);
       const inCamp = ext || !!l.isCampaign;
       const linked = l.mapX != null;
-      return `<tr class="notes-list-item location-list-item${ext ? ' camp-ext-row' : ''}" data-id="${this._esc(l.id)}"
-                 data-name="${this._esc((l.name||'').toLowerCase())}"
-                 data-locstatus="${this._esc(l.status || 'known')}"
-                 data-sector="${this._esc(sector.toLowerCase())}"
-                 data-date="${this._esc((l.visitedDate || '').toLowerCase())}"
-                 data-uwp="${this._esc((l.uwp || '').toLowerCase())}"
-                 data-created="${ext ? '' : this._esc((l.createdAt || '').slice(0, 10))}"
-                 data-linked="${linked ? '1' : '0'}"
-                 data-camp="${inCamp ? '1' : '0'}">
-        <td class="nt-link-col">${linked
+      return `<tr class="notes-list-item location-list-item${ext ? ' camp-ext-row' : ''}" data-id="${this._esc(l.id)}">
+        <td class="nt-link-col" data-fv="${linked ? '1' : '0'}" data-fl="${linked ? 'Mit Karte verknüpft' : 'Nicht verknüpft'}">${linked
           ? `<button type="button" class="loc-list-map-btn" data-locid="${this._esc(l.id)}" title="Mit der Karte verknüpft – auf Karte zeigen" aria-label="Auf Karte zeigen">${Icons.svg('link', 'loc-link-icon')}</button>`
           : ''}</td>
         <td><span class="nli-title-inline">${this._esc(l.name || '(Kein Name)')}</span></td>
@@ -1008,7 +819,7 @@ const NotesPage = {
         <td class="nt-status-col"><span class="loc-status-badge loc-${this._esc(l.status||'known')}">${this._locStatusLabel(l.status)}</span></td>
         <td class="nt-date-col">${this._esc(l.visitedDate || '')}</td>
         <td class="nt-detail-col nt-uwp-col">${this._esc(l.uwp || '')}</td>
-        ${campaignActive ? `<td class="nt-camp-col">${inCamp ? '🏕' : ''}</td>` : ''}
+        ${campaignActive ? `<td class="nt-camp-col" data-fv="${inCamp ? '1' : '0'}" data-fl="${inCamp ? 'In der Kampagne' : 'Nicht in der Kampagne'}">${inCamp ? '🏕' : ''}</td>` : ''}
         <td class="nt-date-col nt-created nt-created-col">${ext ? '' : (l.createdAt||'').slice(0,10)}</td>
       </tr>`;
     };
@@ -1018,7 +829,6 @@ const NotesPage = {
     } else {
       this._sortedList(data.locations, 'locations').forEach(l => { html += row(l, false); });
       this._sortedList(this._extEntries('locations'), 'locations').forEach(l => { html += row(l, true); });
-      html += `<tr class="loc-filter-empty" id="locFilterEmpty" hidden><td colspan="${cols}" class="nt-empty">Keine Orte für diesen Filter.</td></tr>`;
     }
     html += '</tbody></table></div>';
     return html;
@@ -1201,75 +1011,43 @@ const NotesPage = {
 
   // ──────────────────────────── QUEST-TRACKER ──────────────────────────────
   _questList(data) {
-    const counts = { active: 0, backlog: 0, completed: 0, failed: 0 };
-    data.quests.forEach(q => { if (counts[q.status] !== undefined) counts[q.status]++; });
-
-    const f = this._questFilterVal;
+    // Alle Quests rendern; der Status-Filter steht anfangs auf „Aktiv“
+    // (defaults in attachListeners) und läuft wie jeder andere Spaltenfilter.
     let html = `<div class="notes-list-header">
-      <div class="person-search-row">
-        <input type="text" id="questSearch" class="notes-search" placeholder="${App._label('quests')} durchsuchen …">
+      <div class="tf-toolbar">
+        ${TableFilter.hintHtml()}
         <button id="addQuestBtn" class="btn-success">+ ${App._label('quest')}</button>
-      </div>
-      <div class="session-filter-group">
-        <span class="session-filter-label">Filter</span>
-        <div class="session-filter-fields">
-          <select id="filterQuestStatus">
-            <option value="active"    ${f==='active'    ?'selected':''}>Aktiv (${counts.active})</option>
-            <option value="backlog"   ${f==='backlog'   ?'selected':''}>Backlog (${counts.backlog})</option>
-            <option value="completed" ${f==='completed' ?'selected':''}>Erledigt (${counts.completed})</option>
-            <option value="failed"    ${f==='failed'    ?'selected':''}>Gescheitert (${counts.failed})</option>
-            <option value=""          ${f===''          ?'selected':''}>Alle</option>
-          </select>
-        </div>
       </div>
     </div><div class="notes-table-wrap"><table class="notes-table" id="questList">
       <thead><tr>
-        <th class="nt-col-head nt-date-col">In-Game</th>
-        ${this._th('quests','title','Titel')}
-        <th class="nt-col-head nt-detail-head">Auftraggeber / Belohnung</th>
-        ${this._th('quests','isCampaign','🏕','nt-camp-col')}
-        <th class="nt-col-head nt-date-col">Real</th>
-        ${this._th('quests','createdAt','Erstellt','nt-date-col')}
+        ${this._th('quests','title','Titel','','data-f="text"')}
+        ${this._th('quests','status','Status','nt-status-col','data-f="list"')}
+        ${this._th('quests',null,'Auftraggeber / Belohnung','nt-detail-head','data-f="text"')}
+        ${this._th('quests','isCampaign','🏕','nt-camp-col','data-f="list" data-fkey="camp" data-fname="Kampagne"')}
+        ${this._th('quests','createdAt','Erstellt','nt-date-col','data-f="text"')}
       </tr></thead>
       <tbody>`;
 
-    const filtered = this._sortedList(data.quests, 'quests')
-      .filter(q => !f || (q.status || 'active') === f);
-
-    if (data.quests.length === 0 && this._extEntries('quests').length === 0) {
-      html += `<tr><td colspan="6" class="nt-empty">Noch keine ${App._label('quests')} eingetragen.</td></tr>`;
-    } else if (filtered.length === 0) {
-      html += `<tr><td colspan="6" class="nt-empty">Keine ${App._label('quests')} in dieser Kategorie.</td></tr>`;
-    }
-
-    filtered.forEach(q => {
-      const giverNames = (q.questGiverIds || []).map(pid => data.persons.find(p => p.id === pid)).filter(Boolean).map(p => p.name).join(', ');
-      const detail = [giverNames, q.reward].filter(Boolean).join(' · ');
-      html += `<tr class="notes-list-item quest-list-item" data-id="${this._esc(q.id)}"
-                  data-qstatus="${this._esc(q.status || 'active')}"
-                  data-name="${this._esc((q.title||'').toLowerCase())}">
-        <td class="nt-date-col"></td>
-        <td>
-          <span class="nli-title-inline">${this._esc(q.title || 'Ohne Titel')}</span>
-          <span class="quest-status-badge qst-${this._esc(q.status||'active')}">${this._questStatusLabel(q.status)}</span>
-        </td>
+    const row = (q, ext) => {
+      const givers = ext ? '' : (q.questGiverIds || []).map(pid => data.persons.find(p => p.id === pid)).filter(Boolean).map(p => p.name).join(', ');
+      const detail = ext ? '' : [givers, q.reward].filter(Boolean).join(' · ');
+      const inCamp = ext || !!q.isCampaign;
+      const status = this._esc(q.status || 'active');
+      return `<tr class="notes-list-item${ext ? ' camp-ext-row' : ' quest-list-item'}" data-id="${this._esc(q.id)}">
+        <td><span class="nli-title-inline">${this._esc(q.title || 'Ohne Titel')}</span></td>
+        <td class="nt-status-col" data-fv="${status}"><span class="quest-status-badge qst-${status}">${this._questStatusLabel(q.status)}</span></td>
         <td class="nt-detail-col">${this._esc(detail)}</td>
-        <td class="nt-camp-col">${q.isCampaign ? '🏕' : ''}</td>
-        <td></td>
-        <td class="nt-date-col nt-created">${(q.createdAt||'').slice(0,10)}</td>
+        <td class="nt-camp-col" data-fv="${inCamp ? '1' : '0'}" data-fl="${inCamp ? 'In der Kampagne' : 'Nicht in der Kampagne'}">${inCamp ? '🏕' : ''}</td>
+        <td class="nt-date-col nt-created">${ext ? '' : (q.createdAt||'').slice(0,10)}</td>
       </tr>`;
-    });
+    };
 
-    this._extEntries('quests').forEach(q => {
-      html += `<tr class="camp-ext-row notes-list-item" data-id="${this._esc(q.id)}">
-        <td></td>
-        <td><span class="nli-title-inline">${this._esc(q.title || 'Ohne Titel')}</span>
-          <span class="quest-status-badge qst-${this._esc(q.status||'active')}">${this._questStatusLabel(q.status)}</span></td>
-        <td class="nt-detail-col"></td>
-        <td class="nt-camp-col">🏕</td>
-        <td></td><td></td>
-      </tr>`;
-    });
+    const ext = this._extEntries('quests');
+    if (!data.quests.length && !ext.length) {
+      html += `<tr><td colspan="5" class="nt-empty">Noch keine ${App._label('quests')} eingetragen.</td></tr>`;
+    }
+    this._sortedList(data.quests, 'quests').forEach(q => { html += row(q, false); });
+    ext.forEach(q => { html += row(q, true); });
     html += '</tbody></table></div>';
     return html;
   },
@@ -1929,12 +1707,13 @@ const NotesPage = {
 
     // Location-Suche & Filter
     this._attachLocationFilter();
+    TableFilter.attach(document.getElementById('locationList'), { id: 'locations' });
 
     // Session-Suche & Filter
-    this._attachSessionFilter();
+    TableFilter.attach(document.getElementById('sessionList'), { id: 'sessions' });
 
     // Quest-Filter-Tabs
-    this._attachQuestFilter();
+    TableFilter.attach(document.getElementById('questList'), { id: 'quests', defaults: { Status: 'active' } });
 
     // In-Game-Datum im Journal
     App._calendar().attachInput('sessionIngameDate');
@@ -2310,113 +2089,6 @@ const NotesPage = {
     App._calendar().attachInput('locVisitedDate');
     this._attachLocTravSearch();
 
-    if (!document.getElementById('locationList')) return;
-
-    // Filterwerte, die es nicht (mehr) gibt, verwerfen – z.B. Sektor gelöscht
-    // oder Charakter ohne Kampagne, deren Spalte fehlt
-    const f = this._locFilter;
-    if (f.sector && !this._locFilterOptions('sector').some(o => o.v === f.sector)) f.sector = '';
-    Object.keys(f).forEach(k => {
-      if (f[k] && !document.querySelector(`.nt-filter-btn[data-filter="${k}"]`)) f[k] = '';
-    });
-
-    const applyFilter = () => {
-      let shown = 0, total = 0;
-      document.querySelectorAll('.location-list-item').forEach(item => {
-        total++;
-        const match = Object.entries(this._LOC_COLS)
-          .every(([k, col]) => this._locFilterMatch(k, item.dataset[col.attr]));
-        item.hidden = !match;
-        if (match) shown++;
-      });
-      const empty = document.getElementById('locFilterEmpty');
-      if (empty) empty.hidden = !(total && !shown);
-
-      // Trichter-Zustand + Chips der aktiven Filter
-      document.querySelectorAll('.nt-filter-btn').forEach(b =>
-        b.classList.toggle('is-active', !!f[b.dataset.filter]));
-      const bar = document.getElementById('locActiveFilters');
-      if (bar) {
-        const chips = Object.keys(this._LOC_COLS).filter(k => f[k]).map(k => {
-          const name = this._LOC_COLS[k].name;
-          return `<button type="button" class="loc-filter-chip" data-clear="${k}"
-              aria-label="Filter ${this._esc(name)} entfernen">
-              ${this._esc(name)}: <strong>${this._esc(this._locFilterText(k))}</strong> <span aria-hidden="true">✕</span></button>`;
-        });
-        bar.innerHTML = chips.length
-          ? `<span class="loc-filter-label">Filter</span>${chips.join('')}${chips.length > 1 ? '<button type="button" class="loc-filter-clear" data-clear="*">Alle entfernen</button>' : ''}`
-          : '';
-        bar.hidden = !chips.length;
-      }
-    };
-
-    document.querySelectorAll('.nt-filter-btn').forEach(btn => {
-      btn.addEventListener('click', e => {
-        e.stopPropagation(); // nicht sortieren
-        this._openColFilter(btn, applyFilter);
-      });
-    });
-    document.getElementById('locActiveFilters')?.addEventListener('click', e => {
-      const c = e.target.closest('[data-clear]');
-      if (!c) return;
-      if (c.dataset.clear === '*') Object.keys(f).forEach(k => { f[k] = ''; });
-      else f[c.dataset.clear] = '';
-      applyFilter();
-    });
-    applyFilter();
-  },
-
-  _attachSessionFilter() {
-    const search     = document.getElementById('sessionSearch');
-    const personSel  = document.getElementById('filterSessionPerson');
-    const locationSel = document.getElementById('filterSessionLocation');
-    const eventSel   = document.getElementById('filterSessionEvent');
-    if (!search) return;
-
-    const applyFilter = () => {
-      const term       = search.value.toLowerCase();
-      const personId   = personSel?.value   || '';
-      const locationId = locationSel?.value || '';
-      const event      = (eventSel?.value || '').toLowerCase();
-      const sessions   = App.currentCharacter?.notes?.sessions || [];
-      document.querySelectorAll('#sessionList .notes-list-item').forEach(item => {
-        const s = sessions.find(x => x.id === item.dataset.id);
-        if (!s) return;
-        const textMatch     = !term ||
-          (s.title   || '').toLowerCase().includes(term) ||
-          (s.content || '').toLowerCase().includes(term);
-        const personMatch   = !personId   || (s.tags?.persons   || []).includes(personId);
-        const locationMatch = !locationId || (s.tags?.locations || []).includes(locationId);
-        const eventMatch    = !event      || (s.tags?.events || []).some(e => e.toLowerCase() === event);
-        item.style.display = (textMatch && personMatch && locationMatch && eventMatch) ? '' : 'none';
-      });
-    };
-
-    search.addEventListener('input', applyFilter);
-    personSel?.addEventListener('change', applyFilter);
-    eventSel?.addEventListener('change', applyFilter);
-    locationSel?.addEventListener('change', applyFilter);
-  },
-
-  _attachQuestFilter() {
-    const search    = document.getElementById('questSearch');
-    const statusSel = document.getElementById('filterQuestStatus');
-
-    const applyFilter = () => {
-      const term   = (search?.value || '').toLowerCase();
-      const status = statusSel?.value || '';
-      document.querySelectorAll('.quest-list-item').forEach(item => {
-        const nameMatch   = (item.dataset.name || '').includes(term);
-        const statusMatch = !status || item.dataset.qstatus === status;
-        item.style.display = (nameMatch && statusMatch) ? '' : 'none';
-      });
-    };
-
-    search?.addEventListener('input', applyFilter);
-    statusSel?.addEventListener('change', e => {
-      this._questFilterVal = e.target.value;
-      App.renderCurrentPage();
-    });
   },
 
 };

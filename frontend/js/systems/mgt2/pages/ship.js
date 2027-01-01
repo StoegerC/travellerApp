@@ -415,9 +415,9 @@ const ShipPage = {
       return `<tr>
         <td class="cg-name-view">${this._esc(c.name || '–')}${c.hot ? ' <span class="cg-tag cg-tag-hot" title="Heiße Ware">🔥</span>' : ''}${c.hidden ? ' <span class="cg-tag cg-tag-hidden" title="Versteckt">🕶️</span>' : ''}</td>
         <td class="num">${c.weight || 0} T</td>
-        <td class="num">${this._finFmt(c.purchasePrice || 0)}</td>
-        <td class="num">${this._finFmt(c.currentValue || 0)}</td>
-        <td class="cg-profit num ${rowProfitCls}">${rowProfit !== 0 ? this._finFmtSigned(rowProfit) : '±0'}</td>
+        <td class="num" data-fv="${c.purchasePrice || 0}">${this._finFmt(c.purchasePrice || 0)}</td>
+        <td class="num" data-fv="${c.currentValue || 0}">${this._finFmt(c.currentValue || 0)}</td>
+        <td class="cg-profit num ${rowProfitCls}" data-fv="${rowProfit}">${rowProfit !== 0 ? this._finFmtSigned(rowProfit) : '±0'}</td>
         ${flags}
         ${actions}
       </tr>`;
@@ -450,7 +450,7 @@ const ShipPage = {
 
       <div class="ship-weapon-scroll">
         <table class="ship-weapon-table">
-          <thead><tr><th>Bezeichnung</th><th>T</th><th>Einkauf</th><th>Wert</th><th>Δ</th><th>Heiß</th><th>Versteckt</th><th></th></tr></thead>
+          <thead><tr><th data-f="text" data-fsort="text">Bezeichnung</th><th data-fname="Gewicht" data-f="text" data-fsort="num">T</th><th data-f="text" data-fsort="num">Einkauf</th><th data-f="text" data-fsort="num">Wert</th><th data-fname="Gewinn/Verlust" data-f="text" data-fsort="num">Δ</th><th data-f="list" data-fsort="text">Heiß</th><th data-f="list" data-fsort="text">Versteckt</th><th></th></tr></thead>
           <tbody id="shipCargoBody">${rows}</tbody>
         </table>
       </div>
@@ -659,7 +659,7 @@ const ShipPage = {
     return `<div class="ship-section">
       <div class="ship-weapon-scroll">
         <table class="ship-weapon-table">
-          <thead><tr><th>Name</th><th>Typ</th><th>Schaden</th><th>Reichweite</th><th>Traits</th><th>Munition</th><th>Merkmale</th></tr></thead>
+          <thead><tr><th data-f="text" data-fsort="text">Name</th><th data-f="list" data-fsort="text">Typ</th><th data-f="list" data-fsort="text">Schaden</th><th data-f="list" data-fsort="text">Reichweite</th><th data-f="text" data-fsort="text">Traits</th><th data-f="list" data-fsort="num">Munition</th><th>Merkmale</th></tr></thead>
           <tbody id="shipWeaponBody">${rows}</tbody>
         </table>
       </div>
@@ -1173,6 +1173,11 @@ const ShipPage = {
   // ── Listeners ─────────────────────────────────────────────────────────────
 
   attachListeners() {
+    // Spaltenfilter nur im Lesemodus: save() liest die Zeilen sonst nach Position
+    if (!App.editMode) {
+      ['shipWeaponBody', 'shipCargoBody'].forEach(id =>
+        TableFilter.attach(document.getElementById(id)?.closest('table'), { id }));
+    }
     const char = window.currentCharacter;
     if (!char) return;
 

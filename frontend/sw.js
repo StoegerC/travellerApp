@@ -17,6 +17,7 @@ const ASSETS = [
   './js/filesync.js',
   './js/markdown.js',
   './js/icons.js',
+  './js/table-filter.js',
   './fonts/chakra-petch-500-latin.woff2',
   './fonts/chakra-petch-600-latin.woff2',
   './js/mention-autocomplete.js',

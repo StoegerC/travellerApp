@@ -856,6 +856,7 @@ const App = {
   },
 
   renderCurrentPage() {
+    TableFilter.close(); // offenes Filtermenü gehört zur alten Tabelle
     if (!this.currentCharacter) return;
 
     window.currentCharacter = this.currentCharacter;
@@ -925,7 +926,7 @@ const App = {
     if ((e.key || '').toLowerCase() !== 'e') return;
     if (this._readOnlyView || !this.currentCharacter) return;
     // Offene App-Dialoge (Laden, Cloud, Versionen …) nicht überrumpeln
-    if (document.querySelector('.vh-modal.visible')) return;
+    if (document.querySelector('.vh-modal.visible') || TableFilter.isOpen()) return;
 
     const exitMod = this._isApple ? (e.metaKey && !e.ctrlKey) : (e.ctrlKey && !e.metaKey);
     if (exitMod) {
@@ -2021,7 +2022,7 @@ const App = {
     const th = (k, label) => {
       const active = key === k;
       const arrow  = active ? (dir === 'asc' ? ' ↑' : ' ↓') : ' ↕';
-      return `<th class="nt-col-head nt-sortable${active ? ' nt-sort-active' : ''}" data-sort="${k}">${label}${arrow}</th>`;
+      return `<th class="nt-col-head nt-sortable${active ? ' nt-sort-active' : ''}" data-sort="${k}" data-f="${k === 'name' ? 'text' : 'list'}">${label}${arrow}</th>`;
     };
 
     const rows = sorted.map(c => {
@@ -2038,10 +2039,12 @@ const App = {
     listEl.innerHTML = `
       <div class="notes-table-wrap">
         <table class="notes-table">
-          <thead><tr>${th('name', 'Name')}${th('system', 'System')}<th class="nt-col-head">Status</th></tr></thead>
+          <thead><tr>${th('name', 'Name')}${th('system', 'System')}<th class="nt-col-head" data-f="list">Status</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>`;
+
+    TableFilter.attach(listEl.querySelector('table'), { id: 'cloud-chars' });
 
     listEl.querySelectorAll('.nt-sortable').forEach(head => {
       head.addEventListener('click', () => {
