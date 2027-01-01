@@ -7372,46 +7372,69 @@ body.dark-mode .update-reload-btn   { background: #dde0f5; color: #1a1d2e; }
 
 .ship-page-title {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 10px;
   margin-bottom: 16px;
-  padding-bottom: 8px;
+  padding-bottom: 6px;
   border-bottom: 2px solid #667eea;
 }
-.ship-page-title h2 {
+.page-content .ship-page-title h2 {
+  flex-shrink: 0;
   margin-bottom: 0;
   padding-bottom: 0;
   border-bottom: none;
 }
-.ship-name-subtitle {
-  font-size: 14px;
-  font-weight: 500;
-  color: #667eea;
-  opacity: 0.85;
-}
-
-.ship-selector-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-.ship-selector-select {
-  flex: 1;
-  padding: 9px 12px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  font-size: 15px;
-  background: #fff;
+/* Schiffsauswahl als Teil der Überschrift */
+.page-content .ship-title-select {
+  width: auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   min-height: 44px;
-}
-.ship-selector-btns { display: flex; gap: 6px; }
-.ship-sel-btn {
-  min-width: 44px;
-  min-height: 44px;
+  padding: 0 36px 0 12px;
+  border: 1px solid #c7cdfa;
   border-radius: 8px;
+  background: #f5f6ff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23667eea' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  -webkit-appearance: none;
+  appearance: none;
+  color: #434190;
   font-size: 18px;
-  padding: 0 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.ship-title-select:disabled { opacity: 0.6; cursor: default; }
+.ship-title-add {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  border: none;
+  border-radius: 8px;
+  background: #28a745;
+  color: #fff;
+  font-size: 18px;
+  cursor: pointer;
+}
+.ship-manage-row { /* linksbündig: rechts unten schwebt der Würfel-Button */
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid #eee;
+}
+.ship-del-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #e0a3a3;
+  border-radius: 8px;
+  background: transparent;
+  color: #b3261e;
+  font-size: 13px;
+  cursor: pointer;
 }
 .ship-campaign-toggle {
   padding: 8px 12px;
@@ -8003,8 +8026,9 @@ body.dark-mode .update-reload-btn   { background: #dde0f5; color: #1a1d2e; }
 
 /* ===== DARK MODE: SCHIFF ===== */
 body.dark-mode .ship-page-title       { border-bottom-color: #4a4f8b; }
-body.dark-mode .ship-name-subtitle    { color: #a0a8f0; }
-body.dark-mode .ship-selector-select  { background: #1e2140; border-color: #3a3f6b; color: #dde; }
+body.dark-mode .page-content .ship-title-select { background-color: #1e2140; border-color: #3a3f6b; color: #c7d0ff; }
+body.dark-mode .ship-manage-row       { border-top-color: #2c3050; }
+body.dark-mode .ship-del-btn          { border-color: #7a3b3b; color: #f8a5a5; }
 body.dark-mode .ship-campaign-toggle  { background: #1e2140; border-color: #3a3f6b; color: #9095b8; }
 body.dark-mode .ship-campaign-toggle.on { background: #1a3a1a; border-color: #4caf50; color: #81c784; }
 body.dark-mode .ship-subtabs          { border-bottom-color: #2c3050; }

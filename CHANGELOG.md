@@ -9,6 +9,21 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ---
 
+## [3.67.0] – 2027-01-01
+
+### Geändert
+- **Schiffsauswahl in der Überschrift** – das aktive Schiff wird direkt neben „Schiff“
+  ausgewählt und lässt sich von jedem Sub-Tab aus wechseln, der gewählte Sub-Tab bleibt
+  dabei offen. Auch „＋“ für ein neues Schiff sitzt dort. Freigabe (Geteilt/Privat) und
+  Löschen stehen am Ende der Übersicht.
+
+### Behoben
+- Offene Eingaben im Bearbeitungsmodus gehen beim Anlegen eines neuen Schiffs und beim
+  Umschalten der Freigabe nicht mehr verloren.
+- Ein geteiltes Kampagnen-Schiff lässt sich auch dann auswählen, wenn es das einzige ist.
+
+---
+
 ## [3.66.1] – 2027-01-01
 
 ### Behoben
