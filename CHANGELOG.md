@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.64.0] – 2027-01-01
+
 ### Hinzugefügt
 - **Tastenkürzel für den Bearbeitungsmodus** – `E` wechselt in den Bearbeitungsmodus
   (nur außerhalb von Eingabefeldern und ohne offenen Dialog), `Strg+E` – auf Mac/iPad
