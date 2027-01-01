@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.66.1] – 2027-01-01
+
 ### Behoben
 - **Abgeschnittene Header-Buttons auf dem Smartphone** – unter 768 px zeigen die Buttons
   nur noch Symbole (44 px groß) und passen ab 320 px Breite vollständig in eine Zeile. Der
