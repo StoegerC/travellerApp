@@ -16,6 +16,9 @@ CODE-QUALITÄT
 [ ] Kampf-Reiter: Modifikatoren zum Antippen (Zielen, Deckung, Entfernung, Bewegung) und
     Erste Hilfe mit Probe und Heilung; Feuerstoß-Regel, Vollautomatik und STR-DM auf
     Nahkampfschaden mit dem Regelbuch abgleichen
+[ ] Attribute-Reiter: Skill-Maximum 3 × (INT + EDU) mit dem Regelbuch abgleichen; prüfen, ob
+    eine gelernte Spezialisierung die übrigen derselben Gruppe auf Level 0 setzt (dann −3
+    bei der Probe weglassen)
 [ ] Gefechtsstand: Vorgabewerte (Entfernungs-DM, Flugzeit der Raketen, Krit-Tabelle,
     10-%-Regel) mit dem Regelbuch abgleichen
 

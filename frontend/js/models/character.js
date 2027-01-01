@@ -56,17 +56,15 @@ class Character {
       // Mappe Basis-Skills und erhalte Level
       const mapped = baseSkills.map(skill => {
         const existing = data.skills.find(s => s.name === skill.name);
-        return {
-          name: skill.name,
-          level: existing ? _lvl(existing.level) : -3
-        };
+        // updatedAt muss mit: ohne den Zeitstempel gewinnt beim Sync immer der lokale Stand
+        return { ...existing, name: skill.name, level: existing ? _lvl(existing.level) : -3 };
       });
 
       // Füge zusätzliche, benutzerdefinierte Skills hinzu, die nicht in baseSkills vorhanden sind
       const baseNames = new Set(baseSkills.map(s => s.name));
       const extras = data.skills
         .filter(s => !baseNames.has(s.name))
-        .map(s => ({ name: s.name, level: _lvl(s.level) }));
+        .map(s => ({ ...s, level: _lvl(s.level) }));
 
       this.skills = mapped.concat(extras);
     } else {

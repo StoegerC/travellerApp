@@ -160,7 +160,7 @@ const EquipmentPage = {
       if (!isNaN(dm)) { total += dm; hasValue = true; }
     }
     if (item.skill) {
-      const sk = (character.skills || []).find(s => s.name === item.skill);
+      const sk = (character.skills || []).find(s => s.name === item.skill && !s._deleted);
       const lv = sk ? parseInt(sk.level) || 0 : 0;
       total += lv; hasValue = true;
     }
