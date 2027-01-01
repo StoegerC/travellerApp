@@ -471,21 +471,30 @@ const ShipBattle = {
 
   _startRoll(key, count, { dm = 0, mult = 1, dropLowest = false, label, what = label, change = null }) {
     if (this._roll?.rolling) return;
-    const dice  = Array.from({ length: count }, () => this._d6());
-    const drop  = dropLowest ? dice.indexOf(Math.min(...dice)) : -1;
-    const sum   = dice.reduce((s, d, i) => s + (i === drop ? 0 : d), 0);
-    const roll  = { key, dice, drop, dm, mult, total: (sum + dm) * mult, label, rolling: false };
+    const roll = this._rollDice(key, count, { dm, mult, dropLowest, label });
     // Ergebnis steht schon fest: Protokoll (und z.B. Munition) in einem Schritt
     // speichern. Reine Würfe sind kein eigener Undo-Schritt.
     if (change || window.currentCharacter && this.isActive(window.currentCharacter)) {
       this._change(s => { change?.(s); this._log(s, `${what}: ${roll.total}`, !change); }, !!change);
     }
+    this._animate(roll);
+  },
+
+  // Auch von CombatPage genutzt (dort als eigene Methoden eingehängt)
+  _rollDice(key, count, { dm = 0, mult = 1, dropLowest = false, label }) {
+    const dice  = Array.from({ length: count }, () => this._d6());
+    const drop  = dropLowest ? dice.indexOf(Math.min(...dice)) : -1;
+    const sum   = dice.reduce((s, d, i) => s + (i === drop ? 0 : d), 0);
+    return { key, dice, drop, dm, mult, total: (sum + dm) * mult, label, rolling: false };
+  },
+
+  _animate(roll) {
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       this._roll = roll;
       this._refresh();
       return;
     }
-    this._roll = { ...roll, dice: dice.map(() => this._d6()), rolling: true };
+    this._roll = { ...roll, dice: roll.dice.map(() => this._d6()), rolling: true };
     this._refresh();
     const flicker = setInterval(() => {
       document.querySelectorAll('.gb-roll .die-chip').forEach(c => { c.textContent = this._d6(); });
@@ -642,7 +651,11 @@ const ShipBattle = {
       <h3>${this._esc(title)}</h3>${html}</div>`;
     const onKey = e => {
       if (e.key === 'Escape') { e.stopPropagation(); close(); }
-      if (e.key === 'Enter' && e.target.tagName === 'INPUT') overlay.querySelector('.gb-btn-default')?.click();
+      if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
+        // Sonst löst dasselbe Enter den Knopf aus, der nach dem Schließen den Fokus bekommt
+        e.preventDefault();
+        overlay.querySelector('.gb-btn-default')?.click();
+      }
     };
     const close = () => {
       overlay.remove();

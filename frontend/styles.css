@@ -3158,101 +3158,10 @@ label.attachment-upload-btn {
 
 /* ── Block 2: Initiative ── */
 
-.combat-initiative {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-}
-
-.combat-init-center {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-
-.combat-init-val {
-  font-size: 64px;
-  font-weight: 900;
-  color: #333;
-  line-height: 1;
-  width: 140px;
-  text-align: center;
-  border: none;
-  border-bottom: 3px solid #ddd;
-  border-radius: 0;
-  background: transparent;
-  outline: none;
-  padding: 0 8px;
-}
-
-.combat-init-val:focus {
-  border-bottom-color: #667eea;
-}
-
 /* Spinner ausblenden */
-.combat-init-val::-webkit-inner-spin-button,
-.combat-init-val::-webkit-outer-spin-button { -webkit-appearance: none; }
-.combat-init-val { -moz-appearance: textfield; }
-
-.combat-init-dex-info {
-  font-size: 13px;
-  color: #888;
-}
-
-.combat-init-btns {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  justify-content: center;
-  width: 100%;
-}
-
-.combat-init-btn {
-  min-height: 48px;
-  min-width: 56px;
-  padding: 0 16px;
-  font-size: 16px;
-  font-weight: 600;
-  border: 2px solid #ddd;
-  border-radius: 8px;
-  background: #f8f9fa;
-  color: #333;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
-}
-
-.combat-init-btn:active {
-  background: #e2e6ea;
-}
-
-.combat-init-react {
-  border-color: #ffc107;
-  background: #fff3cd;
-  color: #856404;
-}
-
-.combat-init-roll {
-  border-color: #667eea;
-  background: #eef0ff;
-  color: #3a3fa0;
-  flex: 1;
-}
 
 /* Würfel-Shake-Animation */
-@keyframes combat-shake {
-  0%   { transform: translateX(0); }
-  20%  { transform: translateX(-6px) rotate(-4deg); }
-  40%  { transform: translateX(6px)  rotate(4deg); }
-  60%  { transform: translateX(-4px) rotate(-2deg); }
-  80%  { transform: translateX(4px)  rotate(2deg); }
-  100% { transform: translateX(0); }
-}
 
-.combat-init-shake {
-  animation: combat-shake 0.4s ease;
-}
 
 /* ── Block 3: Aktive Ausrüstung ── */
 
@@ -3332,57 +3241,10 @@ label.attachment-upload-btn {
   flex-wrap: wrap;
 }
 
-.combat-ammo-count {
-  font-size: 22px;
-  font-weight: 800;
-  color: #222;
-  min-width: 70px;
-}
 
 .combat-ammo-sep { color: #999; }
-.combat-ammo-mag { color: #888; font-size: 16px; }
 
-.combat-ammo-btns {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.combat-ammo-btn {
-  min-height: 48px;
-  min-width: 64px;
-  padding: 0 14px;
-  font-size: 15px;
-  font-weight: 700;
-  border: 2px solid #dee2e6;
-  border-radius: 8px;
-  background: #f8f9fa;
-  color: #333;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.combat-ammo-btn:active { background: #e2e6ea; }
-
-.combat-ammo-reload {
-  border-color: #28a745;
-  background: #d4edda;
-  color: #155724;
-}
-.combat-ammo-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
 /* Reservemagazine-Anzeige neben dem Nachladen-Button */
-.combat-reserve {
-  display: inline-flex;
-  align-items: center;
-  font-size: 14px;
-  font-weight: 600;
-  color: #555;
-  padding: 0 4px;
-}
-.combat-reserve-cur { font-weight: 800; margin-left: 3px; }
 
 /* Schutz-Block (in Physische Attribute) */
 
@@ -3508,11 +3370,6 @@ label.attachment-upload-btn {
   font-size: 14px;
 }
 
-.combat-fa-time {
-  color: #888;
-  white-space: nowrap;
-  font-size: 13px;
-}
 
 .combat-fa-label {
   flex: 1;
@@ -3535,148 +3392,13 @@ label.attachment-upload-btn {
 
 /* ── Helden XP (in Block 1) ── */
 
-.combat-heroxp {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 12px;
-  padding: 10px 14px;
-  background: #fff8e1;
-  border: 1px solid #ffc107;
-  border-radius: 8px;
-}
-
-.combat-heroxp-label {
-  font-size: 15px;
-  font-weight: 600;
-  color: #856404;
-}
-
-.combat-heroxp-controls {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.combat-heroxp-value {
-  min-width: 44px;
-  text-align: center;
-  font-size: 22px;
-  font-weight: 700;
-  color: #333;
-}
-
-.combat-heroxp-btn {
-  width: 48px;
-  height: 48px;
-  font-size: 22px;
-  font-weight: 700;
-  border: 2px solid #ffc107;
-  border-radius: 8px;
-  background: #fff3cd;
-  color: #856404;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.combat-heroxp-btn:active { background: #ffe8a1; }
-
-.combat-heroxp-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
 /* ── Block 4: Strahlungsdosis ── */
-
-.combat-rad {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-}
-
-.combat-rad-display {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 14px 28px;
-  border-radius: 12px;
-  border: 2px solid transparent;
-}
-
-.combat-rad-value {
-  font-size: 52px;
-  font-weight: 900;
-  line-height: 1;
-}
-
-.combat-rad-unit {
-  font-size: 20px;
-  font-weight: 600;
-}
-
-.combat-rad-label {
-  font-size: 14px;
-  font-weight: 600;
-}
 
 /* Farbstufen */
 .rad-green  { background: #d4edda; border-color: #28a745; color: #155724; }
 .rad-yellow { background: #fff3cd; border-color: #ffc107; color: #856404; }
 .rad-orange { background: #fde8d0; border-color: #fd7e14; color: #7d3c0a; }
 .rad-red    { background: #f8d7da; border-color: #dc3545; color: #721c24; }
-
-.rad-green-text  { color: #155724; }
-.rad-yellow-text { color: #856404; }
-.rad-orange-text { color: #7d3c0a; }
-.rad-red-text    { color: #721c24; }
-
-.combat-rad-controls {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  justify-content: center;
-  margin-top: 4px;
-}
-
-.combat-rad-input {
-  width: 130px;
-  min-height: 48px;
-  padding: 0 12px;
-  font-size: 16px;
-  border: 2px solid #ddd;
-  border-radius: 8px;
-  text-align: center;
-}
-
-.combat-rad-btn {
-  min-height: 48px;
-  min-width: 120px;
-  padding: 0 16px;
-  font-size: 15px;
-  font-weight: 600;
-  border: 2px solid #ddd;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.combat-rad-add {
-  background: #d4edda;
-  border-color: #28a745;
-  color: #155724;
-}
-
-.combat-rad-add:active { background: #b8ddc8; }
-
-.combat-rad-reset {
-  background: #f8f9fa;
-  border-color: #adb5bd;
-  color: #555;
-}
-
-.combat-rad-reset:active { background: #e2e6ea; }
 
 /* Strahlungsdosis: volle Breite */
 .combat-col-span {
@@ -6830,9 +6552,6 @@ body.dark-mode .combat-attr-btn    { background: rgba(255,255,255,0.08); color: 
 body.dark-mode .combat-attr-btn:active { background: rgba(255,255,255,0.16); }
 
 /* Initiative */
-body.dark-mode .combat-initiative  { background: #161929; border-color: #2c3050; }
-body.dark-mode .combat-init-val    { background: #1d2035; color: #dde0f5; border-color: #2c3050; }
-body.dark-mode .combat-init-btn    { background: #252840; color: #dde0f5; border-color: #2c3050; }
 
 /* Aktive Ausrüstung / Fernkampf */
 body.dark-mode .combat-equip-item  { background: #1d2035; border-color: #2c3050; }
@@ -6843,13 +6562,7 @@ body.dark-mode .combat-equip-empty { color: #4a5070; }
 body.dark-mode .combat-recoil-warn { background: #1e1a08; color: #ffc107; border-color: #856404; }
 
 /* Munition */
-body.dark-mode .combat-ammo-count  { color: #dde0f5; }
 body.dark-mode .combat-ammo-sep    { color: #4a5070; }
-body.dark-mode .combat-ammo-mag    { color: #6068a0; }
-body.dark-mode .combat-ammo-btn    { background: #1d2035; border-color: #2c3050; color: #dde0f5; }
-body.dark-mode .combat-ammo-btn:active { background: #252840; }
-body.dark-mode .combat-ammo-reload { background: #0d2218; border-color: #28a745; color: #4ade80; }
-body.dark-mode .combat-reserve     { color: #9095b8; }
 
 /* Schutz / Rüstungsblock */
 body.dark-mode .combat-prot        { background: #12162e; border-color: #2c3050; }
@@ -6866,16 +6579,9 @@ body.dark-mode .combat-status-wounded     { background: #1e1a08; color: #fbbf24;
 body.dark-mode .combat-status-unconscious { background: #220d10; color: #f87171; }
 
 /* Initiative-Buttons (farbige Varianten) */
-body.dark-mode .combat-init-react  { background: #1e1a08; border-color: #ffc107; color: #fbbf24; }
-body.dark-mode .combat-init-roll   { background: #161d40; border-color: #667eea; color: #818cf8; }
-body.dark-mode .combat-init-dex-info { color: #6068a0; }
 
 /* Munition */
-body.dark-mode .combat-ammo-btn    { background: #1d2035; border-color: #2c3050; color: #dde0f5; }
-body.dark-mode .combat-ammo-reload { background: #0d2218; border-color: #28a745; color: #4ade80; }
-body.dark-mode .combat-ammo-count  { color: #dde0f5; }
 body.dark-mode .combat-ammo-sep    { color: #4a5070; }
-body.dark-mode .combat-ammo-mag    { color: #6068a0; }
 
 /* Rückstoß-Warnung */
 body.dark-mode .combat-recoil-warn { background: #1e1a08; border-color: #ffc107; color: #fbbf24; }
@@ -6978,12 +6684,6 @@ body.dark-mode .traits-modal  { background: #161929; color: #dde0f5; }
 body.dark-mode .traits-modal h3 { color: #dde0f5; }
 
 /* ── Strahlungsdosis ── */
-body.dark-mode .combat-rad         { background: #161929; border-color: #2c3050; }
-body.dark-mode .combat-rad-input   { background: #1d2035; color: #dde0f5; border-color: #2c3050; }
-body.dark-mode .combat-rad-btn     { background: #252840; color: #dde0f5; border-color: #2c3050; }
-body.dark-mode .combat-rad-add     { background: #0d2218; border-color: #28a745; color: #4ade80; }
-body.dark-mode .combat-rad-reset   { background: #1d2035; color: #9095b8; border-color: #2c3050; }
-body.dark-mode .combat-rad-display { color: #dde0f5; }
 body.dark-mode .rad-green          { background: #0d2218; border-color: #28a745; color: #4ade80; }
 body.dark-mode .rad-yellow         { background: #1e1a08; border-color: #ffc107; color: #fbbf24; }
 body.dark-mode .rad-orange         { background: #1e1108; border-color: #fd7e14; color: #fb923c; }
@@ -8099,11 +7799,6 @@ body.dark-mode .campaign-joincode code {
 body.dark-mode .cfg-pw-change { border-top-color: #3a3f6b; }
 
 /* ===== DARK MODE: HELDEN XP ===== */
-body.dark-mode .combat-heroxp       { background: #1e1a08; border-color: #ffc107; }
-body.dark-mode .combat-heroxp-label { color: #fbbf24; }
-body.dark-mode .combat-heroxp-value { color: #e8eaf6; }
-body.dark-mode .combat-heroxp-btn   { background: #2a2410; border-color: #ffc107; color: #fbbf24; }
-body.dark-mode .combat-heroxp-btn:active { background: #3a3218; }
 
 /* ===== DARK MODE: CHARAKTER-ID ===== */
 body.dark-mode .char-id-value { color: #9095b8; }
@@ -10176,7 +9871,7 @@ body.dark-mode .gb-btn-hit { background: #a92a2a; border-color: #d65a5a; color: 
 body.dark-mode .gb-btn-dmg { background: #4a1c1c; border-color: #d65a5a; color: #ffd0cc; }
 body.dark-mode .gb-link { color: #a0a8f0; }
 body.dark-mode .gb-weapon { background: #1e2140; border-color: #2c3050; }
-body.dark-mode .gb-weapon .gb-btn:not(.gb-btn-primary) { background: #272b52; }
+body.dark-mode .gb-weapon .gb-btn:not(.gb-btn-primary):not(.active) { background: #272b52; }
 body.dark-mode .gb-calc { background: #1e2140; }
 body.dark-mode .gb-hull { fill: #11142a; stroke: #5a62a8; }
 body.dark-mode .gb-hull-dmg { stroke: #f87171; }
@@ -10267,7 +9962,7 @@ body.dark-mode.red-alert .gb-weapon, body.dark-mode.red-alert .gb-item, body.dar
 body.dark-mode.red-alert .gb-hint, body.dark-mode.red-alert .gb-parts, body.dark-mode.red-alert .gb-step,
 body.dark-mode.red-alert .gb-bar-label, body.dark-mode.red-alert .gb-bar-val small { color: #d0a9a7; }
 body.dark-mode.red-alert .gb-btn, body.dark-mode.red-alert .gb-range, body.dark-mode.red-alert .gb-station,
-body.dark-mode.red-alert .gb-weapon .gb-btn:not(.gb-btn-primary),
+body.dark-mode.red-alert .gb-weapon .gb-btn:not(.gb-btn-primary):not(.active),
 body.dark-mode.red-alert .gb-item .gb-btn:not(.gb-btn-primary):not(.active) { background: #42161a; border-color: #803036; color: #ffe3e0; }
 body.dark-mode.red-alert .gb-btn.active, body.dark-mode.red-alert .gb-btn-primary, body.dark-mode.red-alert .gb-range.active,
 body.dark-mode.red-alert .gb-station.active, body.dark-mode.red-alert .gb-phases li.active { background: #a32a2e; border-color: #e5686b; color: #fff; }
@@ -10314,3 +10009,55 @@ body.red-alert .gb-dialog .btn-primary { background: #a31d16; }
 body.dark-mode.red-alert .gb-log li { border-color: #54191d; color: #ffe3e0; }
 body.dark-mode.red-alert .gb-log-when, body.dark-mode.red-alert .gb-eta { color: #ff9a92; }
 body.dark-mode.red-alert .gb-impact { border-color: #ff8a82; }
+
+/* ===== KAMPF-REITER (Traveller) ===== */
+.kb-page { padding: 4px 0; }
+.kb-init { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+label.kb-init-label { width: auto; margin: 0; font-size: 18px; font-weight: 700; color: #2b2e55; }
+.kb-page .kb-init input.kb-init-val {
+  width: 84px; flex: none; min-height: 48px; padding: 4px; text-align: center; font-size: 26px; font-weight: 800;
+  border: 1px solid #c4c6e4; border-radius: 8px; background: #fff; color: #2b2e55;
+}
+.kb-init .combat-status { flex: 1 1 130px; margin: 0; }
+.kb-page .combat-attr-card { min-width: 0; padding: 10px 8px 8px; }
+.kb-page .combat-attr-dm { font-size: 15px; }
+.kb-page .combat-attr-btn:disabled { opacity: 0.4; cursor: default; }
+.kb-page .combat-fa { margin-top: 0; }
+.kb-page .combat-fa-log { max-height: 160px; overflow-y: auto; }
+.kb-page .combat-fa-del { min-width: 44px; min-height: 44px; }
+.kb-page .combat-fa-entry { padding: 0 0 0 12px; }
+.kb-armor { display: flex; align-items: center; gap: 12px; color: #2b2e55; }
+.kb-armor-val { min-width: 56px; padding: 6px 10px; border-radius: 8px; background: #4a52aa; color: #fff; text-align: center; font-size: 26px; font-weight: 800; }
+.kb-select { flex: 1 1 180px; min-width: 0; min-height: 44px; padding: 4px 10px; border: 1px solid #c4c6e4; border-radius: 8px; background: #fff; color: #2b2e55; font-size: 16px; font-weight: 700; }
+.kb-ammo { justify-content: space-between; }
+.kb-line { justify-content: space-between; }
+.kb-rad { padding: 8px 12px; border: 1px solid; border-radius: 8px; font-size: 14px; }
+.kb-split { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.kb-split[hidden] { display: none; }
+.kb-split .gb-row { justify-content: space-between; }
+.gb-fields-1 { grid-template-columns: 1fr; }
+/* Einspaltig: Waffen vor Strahlung und Helden XP */
+@media (max-width: 860px) {
+  .kb-page .gb-col { display: contents; }
+  .kb-extra { order: 1; }
+}
+@media (max-width: 600px) {
+  .kb-init-label { flex: 1; }
+  .kb-page .combat-attrs { flex-direction: column; gap: 8px; }
+  .kb-page .combat-attr-card { flex-direction: row; justify-content: space-between; padding: 6px 8px 6px 12px; }
+  .kb-page .combat-attr-label { flex: 1; }
+  .kb-page .combat-attr-current { font-size: 26px; }
+  .kb-page .combat-attr-btns { width: auto; margin: 0; }
+  .kb-page .combat-attr-btn { min-width: 52px; }
+}
+body.dark-mode .kb-init-label, body.dark-mode .kb-armor { color: #dde0f5; }
+body.dark-mode .kb-page .kb-init input.kb-init-val, body.dark-mode .kb-select { background: #1e2140; border-color: #454b7c; color: #fff; }
+body.dark-mode .kb-rad.rad-green  { background: #0d2218; color: #4ade80; }
+body.dark-mode .kb-rad.rad-yellow { background: #1e1a08; color: #fbbf24; }
+body.dark-mode .kb-rad.rad-orange { background: #2a1606; color: #fdba74; }
+body.dark-mode .kb-rad.rad-red    { background: #220d10; color: #f87171; }
+body.red-alert .kb-init-label, body.red-alert .kb-armor { color: #4a1512; }
+body.red-alert .kb-page .kb-init input.kb-init-val, body.red-alert .kb-select { border-color: #dba39d; color: #4a1512; }
+body.red-alert .kb-armor-val { background: #a31d16; }
+body.dark-mode.red-alert .kb-init-label, body.dark-mode.red-alert .kb-armor { color: #ffe9e7; }
+body.dark-mode.red-alert .kb-page .kb-init input.kb-init-val, body.dark-mode.red-alert .kb-select { background: #42161a; border-color: #803036; color: #ffe3e0; }

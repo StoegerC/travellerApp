@@ -7,6 +7,27 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+### Neu
+- **Treffer einstecken im Kampf-Reiter** – Schaden und AP eingeben, die App zieht den Schutz ab
+  und verbucht den Rest auf END, dann auf STR und DEX. Die Verteilung lässt sich ändern, das
+  Ergebnis steht vor dem Verbuchen da.
+- **Angriff und Schaden direkt an der Waffe würfeln**, mit aufgeschlüsseltem DM. Ein Angriff
+  zieht die Munition ab, Waffen mit Auto können auf Feuerstoß umgestellt werden.
+- **Waffe im Kampf-Reiter wechseln**, ohne in die Ausrüstung zu gehen.
+
+### Geändert
+- Kampf-Reiter neu aufgeteilt: Initiative und Zustand als Leiste oben, links Attribute, Schutz,
+  Strahlung und Helden XP, rechts die Waffen. Auf dem Handy sind die Plus-/Minus-Tasten größer.
+- „Rückgängig“ nimmt im Kampf-Reiter jede Aktion einzeln zurück.
+
+### Behoben
+- Gelöschte Rüstungen und Waffen zählen im Kampf-Reiter nicht mehr mit.
+- Gelöschte Ausrüstung kommt nicht mehr von anderen Geräten zurück, nachdem etwas an- oder
+  abgelegt wurde.
+- Die Initiative wird je Charakter gespeichert und übersteht das Neuladen.
+- Munitionsänderungen im Kampf-Reiter gehen beim Abgleich zwischen Geräten nicht mehr verloren.
+- Enter in den Dialogen des Gefechtsstands öffnet den Dialog nicht mehr erneut.
+
 ---
 
 ## [3.70.0] – 2027-01-01

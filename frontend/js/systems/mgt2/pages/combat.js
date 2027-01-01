@@ -1,8 +1,26 @@
 /**
  * Kampf (Combat) Seite – Mongoose Traveller 2e
+ *
+ * Bedienung über [data-act]-Elemente (siehe _run), jede Änderung läuft über
+ * _change() und ist damit ein eigener Undo-Schritt. Würfeldarstellung und
+ * Dialog teilt sich die Seite mit dem Gefechtsstand (ShipBattle).
  */
 const CombatPage = {
-  _initiative: null,
+  _ATTRS: { strength: 'STR', dexterity: 'DEX', endurance: 'END' },
+  _KINDS: [
+    { id: 'ranged', label: 'Fernkampf', owns: e => e.type === 'ranged' || e.type === 'weapon' },
+    { id: 'melee',  label: 'Nahkampf',  owns: e => e.type === 'melee' },
+  ],
+
+  _roll: null,     // { key, dice, drop, dm, total, label, rolling }
+  _otherDm: 0,     // flüchtig: sonstige Umstände für den Angriff
+  _burst: false,   // flüchtig: Feuerstoß statt Einzelschuss
+
+  _renderRoll(key)        { return ShipBattle._renderRoll.call(this, key); },
+  _rollDice(key, n, opts) { return ShipBattle._rollDice.call(this, key, n, opts); },
+  _animate(roll)          { ShipBattle._animate.call(this, roll); },
+  _d6()                   { return ShipBattle._d6(); },
+  _fmt(n)                 { return ShipBattle._fmt(n); },
 
   _esc(s) {
     return String(s || '')
@@ -36,19 +54,54 @@ const CombatPage = {
     return 'green';
   },
 
-  _weaponMod(item, character) {
-    let total = 0, hasValue = false;
-    if (item.attribute && character.attributes?.[item.attribute]) {
-      const dm = parseInt(character.attributes[item.attribute].dm);
-      if (!isNaN(dm)) { total += dm; hasValue = true; }
-    }
+  _items(character) { return (character.equipment || []).filter(e => !e._deleted); },
+  _key(item)        { return String(item.id ?? item.name); },
+  _item(character, key) { return this._items(character).find(e => this._key(e) === key); },
+  _initiative(character) {
+    const v = character.systemData?.initiative;
+    return Number.isInteger(v) ? v : null;
+  },
+
+  // Bestandteile des Angriffs-DM: [Bezeichnung, Wert]
+  _attackParts(item, character) {
+    const parts = [];
     if (item.skill) {
-      const sk = (character.skills || []).find(s => s.name === item.skill);
-      total += sk ? parseInt(sk.level) || 0 : 0;
-      hasValue = true;
+      const sk = (character.skills || []).find(s => s.name === item.skill && !s._deleted);
+      parts.push([item.skill, sk ? parseInt(sk.level) || 0 : 0]);
     }
-    if (!hasValue) return '–';
-    return total >= 0 ? `+${total}` : `${total}`;
+    if (item.attribute && character.attributes?.[item.attribute]) {
+      parts.push([Mgt2System.characteristicLabels[item.attribute] || item.attribute, this._getAttr(character, item.attribute).dm]);
+    }
+    if (this._otherDm) parts.push(['Weitere', this._otherDm]);
+    return parts;
+  },
+
+  _armor(character) {
+    return this._items(character).filter(e => e.type === 'armor' && e.equipped);
+  },
+  _protection(character) {
+    return this._armor(character).reduce((sum, a) => sum + (parseInt(a.protection) || 0), 0);
+  },
+
+  // Schuss je Angriff und Schadensbonus; Feuerstoß nur mit Auto-Merkmal
+  _fire(item) {
+    const auto = this._parseAuto(item.traits);
+    return auto && this._burst ? { auto, shots: auto, bonus: auto } : { auto, shots: 1, bonus: 0 };
+  },
+
+  // Schaden nach Abzug der Rüstung: zuerst END, der Rest auf STR und DEX.
+  // wantStr = gewünschter Anteil auf STR, wird auf das Mögliche begrenzt.
+  _calcWound(character, damage, ap, wantStr) {
+    const cur   = key => this._getAttr(character, key).current;
+    const armor = Math.max(0, this._protection(character) - ap);
+    const net   = Math.max(0, damage - armor);
+    const end   = Math.min(net, cur('endurance'));
+    const rest  = net - end;
+    const total = Math.min(rest, cur('strength') + cur('dexterity'));
+    // Vorgabe: so verteilen, dass beide Werte möglichst gleich hoch bleiben
+    const even  = Math.round((total + cur('strength') - cur('dexterity')) / 2);
+    const str   = Math.min(total, cur('strength'), Math.max(0, total - cur('dexterity'), wantStr ?? even));
+    return { armor, net, rest, loss: { endurance: end, strength: str, dexterity: total - str } };
   },
 
   _parseAuto(traits) {
@@ -61,23 +114,20 @@ const CombatPage = {
     return m ? parseInt(m[1]) : null;
   },
 
-  // ── Block 1 ──────────────────────────────────────────────────────────────
+  // ── Zustand ──────────────────────────────────────────────────────────────
 
-  _attrCard(key, label, a) {
-    return `
-      <div class="combat-attr-card combat-attr-${this._cardColor(a)}" data-attr="${key}">
-        <div class="combat-attr-label">${label}</div>
-        <div class="combat-attr-dm">${this._fmtDM(a.dm)}</div>
-        <div class="combat-attr-values">
-          <span class="combat-attr-current" id="combat-attr-${key}-value">${a.current}</span>
-          <span class="combat-attr-sep">/</span>
-          <span class="combat-attr-max">${a.max}</span>
-        </div>
-        <div class="combat-attr-btns">
-          <button class="combat-attr-btn combat-attr-minus" id="combat-attr-${key}-minus">−</button>
-          <button class="combat-attr-btn combat-attr-plus"  id="combat-attr-${key}-plus">+</button>
-        </div>
-      </div>`;
+  _attrCard(key, a) {
+    const label = this._ATTRS[key];
+    return `<div class="combat-attr-card combat-attr-${this._cardColor(a)}">
+      <div class="combat-attr-label">${label} <span class="combat-attr-dm">${this._fmtDM(a.dm)}</span></div>
+      <div class="combat-attr-values">
+        <span class="combat-attr-current">${a.current}</span><span class="combat-attr-sep">/</span><span class="combat-attr-max">${a.max}</span>
+      </div>
+      <div class="combat-attr-btns">
+        <button class="combat-attr-btn" data-act="attr:${key}:-1" aria-label="${label} verringern"${a.current <= 0 ? ' disabled' : ''}>−</button>
+        <button class="combat-attr-btn" data-act="attr:${key}:1" aria-label="${label} erhöhen"${a.current >= a.max ? ' disabled' : ''}>+</button>
+      </div>
+    </div>`;
   },
 
   _statusBanner(str, dex, end) {
@@ -89,7 +139,7 @@ const CombatPage = {
     return             { cls: 'fit',            icon: '🟢', text: 'Fit'        };
   },
 
-  // ── Erste Hilfe (in Block 1) ─────────────────────────────────────────────
+  // ── Erste Hilfe ──────────────────────────────────────────────────────────
 
   _renderFirstAid(character) {
     const log     = Array.isArray(character.firstAidLog) ? character.firstAidLog : [];
@@ -100,134 +150,79 @@ const CombatPage = {
       const realIdx = log.length - 1 - i;
       return `<div class="combat-fa-entry">
         <span class="combat-fa-label">${this._esc(entry.inGameTime || '–')}</span>
-        <button class="combat-fa-del" data-idx="${realIdx}" title="Löschen">✕</button>
+        <button class="combat-fa-del" data-act="aid-del:${realIdx}" aria-label="Eintrag löschen">✕</button>
       </div>`;
     }).join('');
 
     return `<div class="combat-fa">
-      <button id="firstAidBtn" class="combat-fa-btn">＋ Erste Hilfe anwenden</button>
+      <button data-act="aid" class="combat-fa-btn">＋ Erste Hilfe anwenden</button>
       ${tooSoon ? `<div class="combat-fa-warn">⚠ Erste Hilfe bereits angewendet – kein weiterer Bonus</div>` : ''}
       ${entries ? `<div class="combat-fa-log">${entries}</div>` : ''}
     </div>`;
   },
 
-  // ── Helden XP (in Block 1, unter Erste Hilfe) ────────────────────────────
+  // ── Waffen ───────────────────────────────────────────────────────────────
 
-  _renderHeroXp(character) {
-    const xp = typeof character.metadata?.heroXp === 'number' ? character.metadata.heroXp : 0;
-    return `<div class="combat-heroxp">
-      <span class="combat-heroxp-label">⭐ Helden XP</span>
-      <div class="combat-heroxp-controls">
-        <button id="heroXpMinus" class="combat-heroxp-btn" ${xp <= 0 ? 'disabled' : ''}>−</button>
-        <span class="combat-heroxp-value" id="heroXpValue">${xp}</span>
-        <button id="heroXpPlus" class="combat-heroxp-btn">+</button>
+  _renderWeapons(character) {
+    const all = this._items(character);
+    const groups = this._KINDS.map(k => ({ ...k, items: all.filter(k.owns) })).filter(g => g.items.length);
+    if (!groups.length) {
+      return `<div class="gb-panel"><h3 class="gb-title">Waffen</h3><p class="gb-hint">Noch keine Waffen in der Ausrüstung.</p>
+        <button class="gb-btn" data-act="equipment">Zur Ausrüstung</button></div>`;
+    }
+    return `<div class="gb-panel">
+      <div class="gb-head"><h3>Waffen</h3>
+        <span class="gb-step"><span>Weitere DM</span>
+          <button class="gb-btn" data-act="other:-1" aria-label="Weitere DM verringern">−</button>
+          <b>${this._fmt(this._otherDm)}</b>
+          <button class="gb-btn" data-act="other:1" aria-label="Weitere DM erhöhen">+</button></span></div>
+      ${groups.map(g => this._renderWeapon(g, character)).join('')}</div>`;
+  },
+
+  _renderWeapon(group, character) {
+    const item   = group.items.find(e => e.equipped);
+    const select = `<select class="kb-select" data-kind="${group.id}" aria-label="${group.label}swaffe">
+      <option value="">${item ? 'Keine Waffe' : `${group.label}: Waffe wählen`}</option>
+      ${group.items.map(e => `<option value="${this._esc(this._key(e))}"${e === item ? ' selected' : ''}>${this._esc(e.name || '–')}</option>`).join('')}</select>`;
+    if (!item) return `<div class="gb-weapon">${select}</div>`;
+
+    const key    = this._esc(this._key(item));
+    const parts  = this._attackParts(item, character);
+    const fire   = group.id === 'ranged' ? this._fire(item) : { shots: 0, bonus: 0 };
+    const mag    = parseInt(item.magazine) || 0;
+    const ammo   = parseInt(item.ammo) || 0;
+    const dmg    = ShipBattle._parseDamage(item.damage);
+    const heft   = group.id === 'melee' ? this._parseHeft(item.traits) : null;
+    const strDM  = this._getAttr(character, 'strength').dm;
+    const recoil = heft !== null && heft > strDM ? heft - strDM : 0;
+    return `<div class="gb-weapon">
+      <div class="gb-head">${select}<span class="gb-dm">DM ${this._fmt(ShipBattle._sum(parts))}</span></div>
+      <div class="gb-parts">${parts.map(p => `<span>${this._esc(p[0])} <b>${this._fmt(p[1])}</b></span>`).join('')}
+        ${item.skill ? '' : '<span>Kein Skill hinterlegt</span>'}
+        ${item.range && group.id === 'ranged' ? `<span>Reichweite ${this._esc(item.range)}</span>` : ''}${item.traits ? `<span>${this._esc(item.traits)}</span>` : ''}</div>
+      <div class="gb-row">
+        ${fire.auto ? `<button class="gb-btn${this._burst ? '' : ' active'}" data-act="burst:0" aria-pressed="${!this._burst}">Einzel</button>
+        <button class="gb-btn${this._burst ? ' active' : ''}" data-act="burst:1" aria-pressed="${this._burst}">Feuerstoß ${fire.auto}</button>` : ''}
+        <button class="gb-btn gb-btn-primary" data-act="attack:${key}"${mag && ammo < fire.shots ? ' disabled' : ''}>Angriff würfeln</button>
+        <button class="gb-btn" data-act="damage:${key}"${dmg ? '' : ' disabled'}>Schaden ${this._esc(item.damage || '–')}${dmg && fire.bonus ? ` +${fire.bonus}` : ''}</button>
       </div>
+      ${this._renderRoll(this._key(item))}
+      ${group.id === 'ranged' ? this._renderAmmo(item, key, ammo, mag) : ''}
+      ${recoil ? `<div class="combat-recoil-warn">⚠ Recoil: −${recoil} Initiative (Heft ${heft} > STR-DM ${this._fmtDM(strDM)})</div>` : ''}
     </div>`;
   },
 
-  // ── Block 3 ──────────────────────────────────────────────────────────────
-
-  _renderProtection(character) {
-    const eq        = character.equipment || [];
-    const armors    = eq.filter(e => e.type === 'armor' && e.equipped);
-    const totalProt = armors.reduce((s, a) => s + (parseInt(a.protection) || 0), 0);
-    if (!armors.length) return `<div class="combat-prot-empty">Kein Schutz aktiv</div>`;
-
-    const rows = armors.map(a => `
-      <div class="combat-armor-row">
-        <span class="combat-armor-row-name">${this._esc(a.name)}</span>
-        <span class="combat-armor-row-prot">+${parseInt(a.protection) || 0}</span>
-        ${a.rad ? `<span class="combat-armor-rad">Rad ${a.rad}</span>` : ''}
-      </div>`).join('');
-
-    return `<div class="combat-prot">
-      <div class="combat-prot-total">
-        <span class="combat-prot-icon">🛡️</span>
-        <span class="combat-prot-value">${totalProt}</span>
-        <span class="combat-prot-label">Gesamtschutz</span>
-      </div>
-      <div class="combat-armor-list">${rows}</div>
-    </div>`;
+  _renderAmmo(item, key, ammo, mag) {
+    const reserve = parseInt(item.reserveMags) || 0;
+    return `<div class="gb-row kb-ammo">
+      <span class="gb-step"><span>Munition</span>
+        <button class="gb-btn" data-act="ammo:${key}:-1" aria-label="Munition verringern"${ammo <= 0 ? ' disabled' : ''}>−</button>
+        <b>${ammo}</b><small>/ ${mag || '∞'}</small>
+        <button class="gb-btn" data-act="ammo:${key}:1" aria-label="Munition erhöhen"${mag && ammo >= mag ? ' disabled' : ''}>+</button></span>
+      <button class="gb-btn" data-act="reload:${key}"${reserve <= 0 || !mag ? ' disabled' : ''}>Nachladen (${reserve} in Reserve)</button></div>`;
   },
 
-  _renderBlock3(character) {
-    const eq       = character.equipment || [];
-    const melee    = eq.find(e => e.type === 'melee' && e.equipped);
-    const ranged   = eq.find(e => (e.type === 'ranged' || e.type === 'weapon') && e.equipped);
-
-    let inner = '';
-
-    // Fernkampfwaffe
-    if (ranged) {
-      const eqIdx   = eq.indexOf(ranged);
-      const autoVal = this._parseAuto(ranged.traits);
-      const ammo    = parseInt(ranged.ammo)     || 0;
-      const mag     = parseInt(ranged.magazine) || 0;
-      const reserve = parseInt(ranged.reserveMags) || 0;
-
-      inner += `<div class="combat-equip-item">
-        <div class="combat-equip-header">
-          <span class="combat-equip-icon">🔫</span>
-          <span class="combat-equip-name">${this._esc(ranged.name)}</span>
-          <span class="combat-equip-tag">Fernkampf</span>
-        </div>
-        <div class="combat-equip-stats">
-          <span><strong>Mod:</strong> ${this._weaponMod(ranged, character)}</span>
-          <span><strong>Schaden:</strong> ${this._esc(ranged.damage || '–')}</span>
-          <span><strong>Reichweite:</strong> ${this._esc(ranged.range || '–')}</span>
-        </div>
-        ${ranged.traits ? `<div class="combat-equip-traits">${this._esc(ranged.traits)}</div>` : ''}
-        <div class="combat-ammo-row">
-          <span class="combat-ammo-count">
-            <span class="combat-ammo-cur" data-eqidx="${eqIdx}">${ammo}</span>
-            <span class="combat-ammo-sep"> / </span>
-            <span class="combat-ammo-mag">${mag || '∞'}</span>
-          </span>
-          <div class="combat-ammo-btns">
-            <button class="combat-ammo-btn" data-eqidx="${eqIdx}" data-action="minus1">−1</button>
-            ${autoVal ? `<button class="combat-ammo-btn" data-eqidx="${eqIdx}" data-action="auto" data-auto="${autoVal}">−Auto ${autoVal}</button>` : ''}
-            <span class="combat-reserve" title="Reservemagazine">Reserve: <span class="combat-reserve-cur" data-eqidx="${eqIdx}">${reserve}</span></span>
-            <button class="combat-ammo-btn combat-ammo-reload" data-eqidx="${eqIdx}" data-mag="${mag}" data-action="reload"${reserve <= 0 ? ' disabled title="Keine Reservemagazine"' : ''}>↺ Nachladen</button>
-          </div>
-        </div>
-      </div>`;
-    }
-
-    // Nahkampfwaffe
-    if (melee) {
-      const heft     = this._parseHeft(melee.traits);
-      const strAttr  = character.attributes?.strength || { current: 6 };
-      const strCur   = typeof strAttr === 'number' ? strAttr : (strAttr.current ?? 6);
-      const strDM    = this._calcDM(strCur);
-      const recoil   = heft !== null && heft > strDM ? heft - strDM : 0;
-
-      inner += `<div class="combat-equip-item">
-        <div class="combat-equip-header">
-          <span class="combat-equip-icon">⚔️</span>
-          <span class="combat-equip-name">${this._esc(melee.name)}</span>
-          <span class="combat-equip-tag">Nahkampf</span>
-        </div>
-        <div class="combat-equip-stats">
-          <span><strong>Mod:</strong> ${this._weaponMod(melee, character)}</span>
-          <span><strong>Schaden:</strong> ${this._esc(melee.damage || '–')}</span>
-          ${heft !== null ? `<span><strong>Heft:</strong> ${heft}</span>` : ''}
-        </div>
-        ${melee.traits ? `<div class="combat-equip-traits">${this._esc(melee.traits)}</div>` : ''}
-        ${recoil > 0 ? `<div class="combat-recoil-warn">⚠ Recoil: −${recoil} Initiative (Heft ${heft} > STR-DM ${this._fmtDM(strDM)})</div>` : ''}
-      </div>`;
-    }
-
-    if (!inner) {
-      inner = `<p class="combat-equip-empty">Keine Bewaffnung aktiv — bitte im Ausrüstungs-Tab aktivieren.</p>`;
-    }
-
-    return `<div class="combat-block">
-      <h3 class="combat-block-title">Aktive Bewaffnung</h3>
-      <div class="combat-equip-grid">${inner}</div>
-    </div>`;
-  },
-
-  // ── Block 4 ──────────────────────────────────────────────────────────────
+  // ── Strahlung + Helden XP ────────────────────────────────────────────────
 
   _radLevel(dose) {
     if (dose >= 600) return { cls: 'rad-red',    label: 'Lebensbedrohlich'       };
@@ -236,89 +231,57 @@ const CombatPage = {
     return               { cls: 'rad-green',   label: 'Unbedenklich'            };
   },
 
-  _renderBlock4(character) {
+  _renderExtras(character) {
     const dose  = typeof character.radiationDose === 'number' ? character.radiationDose : 0;
     const level = this._radLevel(dose);
-
-    return `<div class="combat-block">
-      <h3 class="combat-block-title">Strahlungsdosis</h3>
-      <div class="combat-rad">
-        <div class="combat-rad-display ${level.cls}">
-          <span class="combat-rad-value">${dose}</span>
-          <span class="combat-rad-unit">Rad</span>
-        </div>
-        <div class="combat-rad-label ${level.cls}-text">${level.label}</div>
-        <div class="combat-rad-controls">
-          <input  id="radInput" class="combat-rad-input" type="number" min="0" placeholder="Dosis (Rad)">
-          <button id="radAddBtn"   class="combat-rad-btn combat-rad-add">+ Hinzufügen</button>
-          <button id="radResetBtn" class="combat-rad-btn combat-rad-reset">Reset</button>
-        </div>
-      </div>
-    </div>`;
+    const xp    = typeof character.metadata?.heroXp === 'number' ? character.metadata.heroXp : 0;
+    return `<div class="gb-panel kb-extra"><div class="gb-row kb-line">
+        <h3 class="gb-title">Strahlung</h3>
+        <span class="kb-rad ${level.cls}"><b>${dose}</b> Rad, ${level.label}</span>
+        <button class="gb-btn" data-act="rad">Dosis eintragen</button></div></div>
+      <div class="gb-panel kb-extra"><div class="gb-row kb-line">
+        <h3 class="gb-title">Helden XP</h3>
+        <span class="gb-step">
+          <button class="gb-btn" data-act="xp:-1" aria-label="Helden XP verringern"${xp <= 0 ? ' disabled' : ''}>−</button>
+          <b>${xp}</b>
+          <button class="gb-btn" data-act="xp:1" aria-label="Helden XP erhöhen">+</button></span></div></div>`;
   },
 
   // ── Hauptrender ───────────────────────────────────────────────────────────
 
   render(character) {
-    const str    = this._getAttr(character, 'strength');
-    const dex    = this._getAttr(character, 'dexterity');
-    const end    = this._getAttr(character, 'endurance');
-    const status  = this._statusBanner(str, dex, end);
-    const initVal = this._initiative !== null ? this._initiative : '—';
+    const [str, dex, end] = Object.keys(this._ATTRS).map(k => this._getAttr(character, k));
+    const status = this._statusBanner(str, dex, end);
+    const armors = this._armor(character);
+    const init   = this._initiative(character);
 
-    return `
-      <div class="combat-page">
-
-        <!-- Zeile 1 links: Initiative -->
-        <div class="combat-block">
-          <h3 class="combat-block-title">Initiative</h3>
-          <div class="combat-initiative">
-            <div class="combat-init-center">
-              <input type="number" class="combat-init-val" id="combatInitVal"
-                value="${this._initiative !== null ? this._initiative : ''}"
-                placeholder="—">
-              <span class="combat-init-dex-info">DEX-DM: ${this._fmtDM(dex.dm)}</span>
-            </div>
-            <div class="combat-init-btns">
-              <button class="combat-init-btn combat-init-react" id="combatInitMinus2">−2 Reaktion</button>
-              <button class="combat-init-btn" id="combatInitMinus">−</button>
-              <button class="combat-init-btn" id="combatInitPlus">+</button>
-              <button class="combat-init-btn combat-init-roll" id="combatInitRoll">🎲 Würfeln</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Zeile 1 rechts: Aktive Bewaffnung -->
-        ${this._renderBlock3(character)}
-
-        <!-- Zeile 2 links: Physische Attribute -->
-        <div class="combat-block">
-          <h3 class="combat-block-title">Physische Attribute</h3>
+    return `<div class="gb-page kb-page">
+      <div class="kb-init">
+        <label class="kb-init-label" for="combatInitVal">Initiative</label>
+        <input type="number" class="kb-init-val" id="combatInitVal" value="${init ?? ''}" placeholder="–">
+        <button class="gb-btn gb-btn-primary" data-act="init-roll">Würfeln (DEX ${this._fmt(dex.dm)})</button>
+        <button class="gb-btn" data-act="init:-2">Reaktion −2</button>
+        <button class="gb-btn" data-act="init:-1" aria-label="Initiative verringern">−</button>
+        <button class="gb-btn" data-act="init:1" aria-label="Initiative erhöhen">+</button>
+        <span class="combat-status combat-status-${status.cls}">${status.text}</span>
+      </div>
+      <div class="gb">
+        <div class="gb-col"><div class="gb-panel">
+          <h3 class="gb-title">Zustand</h3>
           <div class="combat-attrs">
-            ${this._attrCard('strength',  'STR', str)}
-            ${this._attrCard('dexterity', 'DEX', dex)}
-            ${this._attrCard('endurance', 'END', end)}
+            ${this._attrCard('strength', str)}${this._attrCard('dexterity', dex)}${this._attrCard('endurance', end)}
           </div>
-          <div class="combat-status combat-status-${status.cls}">
-            ${status.icon} ${status.text}
-          </div>
+          <div class="kb-armor"><span class="kb-armor-val">${this._protection(character)}</span>
+            <span><b>Schutz</b><br><span class="gb-hint">${armors.length
+              ? armors.map(a => `${this._esc(a.name)} +${parseInt(a.protection) || 0}${a.rad ? ` (Rad ${this._esc(a.rad)})` : ''}`).join(', ')
+              : 'Keine Rüstung angelegt'}</span></span></div>
+          <div class="gb-row"><button class="gb-btn gb-btn-hit" data-act="wound">Treffer einstecken</button></div>
           ${this._renderFirstAid(character)}
-          ${this._renderHeroXp(character)}
-        </div>
-
-        <!-- Zeile 2 rechts: Aktive Rüstung -->
-        <div class="combat-block">
-          <h3 class="combat-block-title">Aktive Rüstung</h3>
-          ${this._renderProtection(character)}
-        </div>
-
-        <!-- Zeile 3: Strahlungsdosis (volle Breite) -->
-        <div class="combat-col-span">${this._renderBlock4(character)}</div>
-
-        <!-- Schiffskampf (falls Schiff aktiv) -->
-        ${this._renderShipCombat(character)}
-
-      </div>`;
+        </div>${this._renderExtras(character)}</div>
+        <div class="gb-col">${this._renderWeapons(character)}</div>
+      </div>
+      ${this._renderShipCombat(character)}
+    </div>`;
   },
 
   // ── Schiffskampf ──────────────────────────────────────────────────────────
@@ -344,7 +307,7 @@ const CombatPage = {
             <span class="${sCur === 0 ? 'scstat-red' : sCur < (ship.structureMax||0) ? 'scstat-yellow' : ''}">S: ${sCur}/${ship.structureMax||0}</span>
             <span>Pz: ${aCur}</span>
           </div>
-          <button class="gb-btn" id="openShipBattleBtn">Gefechtsstand</button>
+          <button class="gb-btn" id="openShipBattleBtn" data-act="ship">Gefechtsstand</button>
         </div>
       </div>
     </div>`;
@@ -354,170 +317,201 @@ const CombatPage = {
     // Werte werden sofort beim Ändern gespeichert
   },
 
-  attachListeners() {
-    // ── Block 1: Attribut-Buttons (Kern-Zähler-Widget, siehe core-widgets.js) ──
-    ['strength', 'dexterity', 'endurance'].forEach(key => {
-      const char = window.currentCharacter;
-      const { current, max } = this._getAttr(char, key);
-      CoreWidgets.attachCounter({
-        valueId: `combat-attr-${key}-value`, minusId: `combat-attr-${key}-minus`, plusId: `combat-attr-${key}-plus`,
-        value: current, min: 0, max,
-      }, newValue => {
-        if (typeof char.attributes[key] === 'number') {
-          char.attributes[key] = { value: max, current: newValue, dm: this._calcDM(newValue) };
-        } else {
-          char.attributes[key].current = newValue;
-          char.attributes[key].dm      = this._calcDM(newValue);
+  // ── Aktionen ─────────────────────────────────────────────────────────────
+
+  _refresh() {
+    if (App.currentPage !== 'combat') return;
+    const act = document.activeElement?.closest?.('.kb-page [data-act]')?.dataset.act;
+    App.renderCurrentPage();
+    if (act) document.querySelector(`.kb-page [data-act="${CSS.escape(act)}"]`)?.focus({ preventScroll: true });
+  },
+
+  // Snapshot vor jeder Aktion, damit „Rückgängig“ genau einen Schritt zurückgeht
+  _change(fn) {
+    const char = window.currentCharacter;
+    if (!char) return;
+    App._takeSnapshot();
+    fn(char);
+    Storage.saveCharacter(char);
+    this._refresh();
+  },
+
+  _changeItem(key, fn) {
+    this._change(c => {
+      const item = this._item(c, key);
+      if (!item) return;
+      fn(item);
+      item.updatedAt = new Date().toISOString();
+    });
+  },
+
+  _setAttr(character, key, value) {
+    const max  = this._getAttr(character, key).max;
+    const next = Math.max(0, Math.min(max, value));
+    const old  = character.attributes[key];
+    character.attributes[key] = { ...(typeof old === 'object' ? old : {}), value: max, current: next, dm: this._calcDM(next) };
+  },
+
+  _setInitiative(value) {
+    this._change(c => { c.systemData = { ...c.systemData, initiative: value }; });
+  },
+
+  // Wechsel wie im Ausrüstungs-Tab: je Art ist höchstens eine Waffe aktiv
+  _equip(kindId, key) {
+    const kind = this._KINDS.find(k => k.id === kindId);
+    const now  = new Date().toISOString();
+    this._change(c => this._items(c).filter(kind.owns).forEach(e => {
+      const on = this._key(e) === key;
+      if (!!e.equipped !== on) { e.equipped = on; e.updatedAt = now; }
+    }));
+  },
+
+  _run(action) {
+    const char = window.currentCharacter;
+    if (!char) return;
+    // Der Gegenstands-Schlüssel darf selbst Doppelpunkte enthalten
+    const name = action.split(':')[0], rest = action.slice(name.length + 1);
+    const [a, b] = rest.split(':');
+    switch (name) {
+      case 'attr':      this._change(c => this._setAttr(c, a, this._getAttr(c, a).current + parseInt(b))); break;
+      case 'wound':     this._showWound(); break;
+      case 'init':      this._setInitiative((this._initiative(char) ?? 0) + parseInt(a)); break;
+      case 'init-roll': this._setInitiative(this._d6() + this._d6() + this._getAttr(char, 'dexterity').dm); break;
+      case 'other':     this._otherDm = Math.max(-20, Math.min(20, this._otherDm + parseInt(a))); this._refresh(); break;
+      case 'burst':     this._burst = a === '1'; this._refresh(); break;
+      case 'attack': {
+        const item = this._item(char, rest);
+        if (!item || this._roll?.rolling) break;
+        const roll = this._rollDice(rest, 2, { dm: ShipBattle._sum(this._attackParts(item, char)), label: 'Angriff' });
+        if (item.type !== 'melee' && parseInt(item.ammo) > 0) {
+          const shots = this._fire(item).shots;
+          this._changeItem(rest, i => { i.ammo = Math.max(0, parseInt(i.ammo) - shots); });
         }
-        Storage.saveCharacter(char);
-        document.getElementById('combat-page').innerHTML = this.render(char);
-        this.attachListeners();
-      });
-    });
-
-    // ── Block 2: Initiative-Buttons ──────────────────────────────────────
-    const initEl = () => document.getElementById('combatInitVal');
-
-    const updateInit = () => {
-      const el = initEl();
-      if (el) el.value = this._initiative !== null ? this._initiative : '';
-    };
-
-    initEl()?.addEventListener('input', (e) => {
-      const v = parseInt(e.target.value);
-      this._initiative = isNaN(v) ? null : v;
-    });
-
-    document.getElementById('combatInitMinus2')?.addEventListener('click', () => {
-      if (this._initiative === null) this._initiative = 0;
-      this._initiative -= 2;
-      updateInit();
-    });
-    document.getElementById('combatInitMinus')?.addEventListener('click', () => {
-      if (this._initiative === null) this._initiative = 0;
-      this._initiative -= 1;
-      updateInit();
-    });
-    document.getElementById('combatInitPlus')?.addEventListener('click', () => {
-      if (this._initiative === null) this._initiative = 0;
-      this._initiative += 1;
-      updateInit();
-    });
-    document.getElementById('combatInitRoll')?.addEventListener('click', () => {
-      const char   = window.currentCharacter;
-      const dex    = char.attributes.dexterity || { current: 6 };
-      const dexCur = typeof dex === 'number' ? dex : (dex.current ?? 6);
-      const roll   = Math.floor(Math.random() * 6) + 1 + Math.floor(Math.random() * 6) + 1;
-      this._initiative = roll + this._calcDM(dexCur);
-
-      const el = initEl();
-      if (el) {
-        el.value = this._initiative;
-        el.classList.remove('combat-init-shake');
-        void el.offsetWidth;
-        el.classList.add('combat-init-shake');
+        this._animate(roll);
+        break;
       }
-    });
-
-    // ── Erste Hilfe ───────────────────────────────────────────────────────
-    document.getElementById('firstAidBtn')?.addEventListener('click', () => {
-      const char = window.currentCharacter;
-      const inGameTime = window.prompt('Ingame-Datum / Uhrzeit:', char.activeJournalDate());
-      if (inGameTime === null) return; // Abgebrochen
-      if (!Array.isArray(char.firstAidLog)) char.firstAidLog = [];
-      char.firstAidLog.push({ ts: Date.now(), inGameTime: inGameTime.trim() });
-      Storage.saveCharacter(char);
-      document.getElementById('combat-page').innerHTML = this.render(char);
-      this.attachListeners();
-    });
-
-    document.querySelectorAll('.combat-fa-del').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const idx  = parseInt(btn.dataset.idx);
-        const char = window.currentCharacter;
-        if (!Array.isArray(char.firstAidLog)) return;
-        char.firstAidLog.splice(idx, 1);
-        Storage.saveCharacter(char);
-        document.getElementById('combat-page').innerHTML = this.render(char);
-        this.attachListeners();
-      });
-    });
-
-    // ── Helden XP (Kern-Zähler-Widget) ───────────────────────────────────
-    {
-      const char = window.currentCharacter;
-      const xp   = typeof char.metadata.heroXp === 'number' ? char.metadata.heroXp : 0;
-      CoreWidgets.attachCounter({
-        valueId: 'heroXpValue', minusId: 'heroXpMinus', plusId: 'heroXpPlus',
-        value: xp, min: 0,
-      }, newValue => {
-        char.metadata.heroXp = newValue;
-        Storage.saveCharacter(char);
-        document.getElementById('combat-page').innerHTML = this.render(char);
-        this.attachListeners();
-      });
-    }
-
-    // ── Block 4: Strahlung ───────────────────────────────────────────────
-    document.getElementById('radAddBtn')?.addEventListener('click', () => {
-      const input = document.getElementById('radInput');
-      const val   = parseInt(input?.value);
-      if (!val || val <= 0) return;
-      const char = window.currentCharacter;
-      char.radiationDose = (typeof char.radiationDose === 'number' ? char.radiationDose : 0) + val;
-      Storage.saveCharacter(char);
-      document.getElementById('combat-page').innerHTML = this.render(char);
-      this.attachListeners();
-    });
-
-    document.getElementById('radResetBtn')?.addEventListener('click', () => {
-      if (!window.confirm('Strahlungsdosis wirklich auf 0 zurücksetzen?')) return;
-      const char = window.currentCharacter;
-      char.radiationDose = 0;
-      Storage.saveCharacter(char);
-      document.getElementById('combat-page').innerHTML = this.render(char);
-      this.attachListeners();
-    });
-
-    // ── Schiffskampf ─────────────────────────────────────────────────────
-    document.getElementById('openShipBattleBtn')?.addEventListener('click', () => {
-      ShipPage._activeTab = 'battle';
-      App.switchPage('ship');
-    });
-
-    // ── Block 3: Ammo-Buttons ────────────────────────────────────────────
-    document.querySelectorAll('.combat-ammo-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const idx    = parseInt(btn.dataset.eqidx);
-        const action = btn.dataset.action;
-        const char   = window.currentCharacter;
-        const item   = char.equipment[idx];
-        if (!item) return;
-
-        let ammo = parseInt(item.ammo) || 0;
-        if (action === 'minus1') {
-          ammo = Math.max(0, ammo - 1);
-        } else if (action === 'auto') {
-          ammo = Math.max(0, ammo - (parseInt(btn.dataset.auto) || 1));
-        } else if (action === 'reload') {
-          // Nachladen: Munition auffüllen und ein Reservemagazin verbrauchen
-          // (nicht unter 0). Ohne Reservemagazine bleibt die Munition, wie sie
-          // ist – man kann nicht aus dem Nichts nachladen.
-          const reserve = parseInt(item.reserveMags) || 0;
+      case 'damage': {
+        const item = this._item(char, rest);
+        const dmg  = ShipBattle._parseDamage(item?.damage);
+        if (!dmg || this._roll?.rolling) break;
+        const bonus = item.type === 'melee' ? 0 : this._fire(item).bonus;
+        this._animate(this._rollDice(rest, dmg.count, { dm: dmg.mod + bonus, mult: dmg.mult, label: 'Schaden' }));
+        break;
+      }
+      case 'ammo': {
+        const cut = rest.lastIndexOf(':'), delta = parseInt(rest.slice(cut + 1));
+        this._changeItem(rest.slice(0, cut), i => {
+          i.ammo = Math.max(0, Math.min(parseInt(i.magazine) || Infinity, (parseInt(i.ammo) || 0) + delta));
+        });
+        break;
+      }
+      case 'reload':
+        this._changeItem(rest, i => {
+          const reserve = parseInt(i.reserveMags) || 0;
           if (reserve <= 0) return;
-          ammo = parseInt(item.magazine) || parseInt(btn.dataset.mag) || 0;
-          item.reserveMags = reserve - 1;
-          const resDisp = document.querySelector(`.combat-reserve-cur[data-eqidx="${idx}"]`);
-          if (resDisp) resDisp.textContent = item.reserveMags;
-          if (item.reserveMags <= 0) { btn.disabled = true; btn.title = 'Keine Reservemagazine'; }
-        }
+          i.ammo = parseInt(i.magazine) || 0;
+          i.reserveMags = reserve - 1;
+        });
+        break;
+      case 'aid': {
+        const time = window.prompt('Ingame-Datum / Uhrzeit:', char.activeJournalDate());
+        if (time === null) break;
+        this._change(c => { c.firstAidLog = [...(c.firstAidLog || []), { ts: Date.now(), inGameTime: time.trim() }]; });
+        break;
+      }
+      case 'aid-del': this._change(c => { c.firstAidLog = (c.firstAidLog || []).filter((_, i) => i !== parseInt(a)); }); break;
+      case 'xp':      this._change(c => { c.metadata.heroXp = Math.max(0, (c.metadata.heroXp || 0) + parseInt(a)); }); break;
+      case 'rad':     this._showRadiation(); break;
+      case 'equipment': App.switchPage('equipment'); break;
+      case 'ship':
+        ShipPage._activeTab = 'battle';
+        App.switchPage('ship');
+        break;
+    }
+  },
 
-        item.ammo = ammo;
-        Storage.saveCharacter(char);
+  // ── Dialoge ──────────────────────────────────────────────────────────────
 
-        const display = document.querySelector(`.combat-ammo-cur[data-eqidx="${idx}"]`);
-        if (display) display.textContent = ammo;
-      });
+  _showWound() {
+    let wantStr = null; // gewählter STR-Anteil am Überschuss, null = ausgewogen
+    const num  = (o, id) => Math.max(0, parseInt(o.querySelector(id).value) || 0);
+    const calc = o => this._calcWound(window.currentCharacter, num(o, '#kbDamage'), num(o, '#kbAp'), wantStr);
+    const show = o => {
+      const char = window.currentCharacter;
+      const c    = calc(o);
+      const row  = key => {
+        const cur = this._getAttr(char, key).current;
+        return `${this._ATTRS[key]} ${cur} → <b>${cur - c.loss[key]}</b>`;
+      };
+      const after = key => ({ current: this._getAttr(char, key).current - c.loss[key], max: this._getAttr(char, key).max });
+      const state = this._statusBanner(after('strength'), after('dexterity'), after('endurance'));
+      o.querySelector('.gb-calc').innerHTML = `${num(o, '#kbDamage')} Schaden − ${c.armor} Schutz = <b>${c.net}</b><br>
+        ${row('endurance')}${c.rest ? `, ${row('strength')}, ${row('dexterity')}` : ''}<br>Danach: <b>${state.text}</b>`;
+      const split = o.querySelector('.kb-split');
+      split.hidden = !c.rest;
+      split.querySelector('b').textContent = `STR −${c.loss.strength}, DEX −${c.loss.dexterity}`;
+    };
+    ShipBattle._dialog('Treffer einstecken', `
+      <div class="gb-fields gb-fields-2">
+        <label>Schaden<input id="kbDamage" type="number" inputmode="numeric" min="0" placeholder="0"></label>
+        <label>AP<input id="kbAp" type="number" inputmode="numeric" min="0" placeholder="0"></label>
+      </div>
+      <div class="gb-calc" aria-live="polite"></div>
+      <div class="kb-split" hidden><span class="gb-hint">END ist aufgebraucht. Verteile den Rest:</span>
+        <div class="gb-row"><button class="gb-btn" data-dlg="str">Mehr auf STR</button><b></b><button class="gb-btn" data-dlg="dex">Mehr auf DEX</button></div></div>
+      <div class="traits-actions">
+        <button class="btn-secondary" data-dlg="close">Abbrechen</button>
+        <button class="btn-danger gb-btn-default" data-dlg="apply">Verbuchen</button>
+      </div>`,
+    (act, o) => {
+      const c = calc(o);
+      if (act !== 'apply') {
+        wantStr = c.loss.strength + (act === 'str' ? 1 : -1);
+        wantStr = calc(o).loss.strength; // auf das Mögliche begrenzen
+        show(o);
+        return;
+      }
+      if (!num(o, '#kbDamage')) { o.querySelector('#kbDamage').focus(); return; }
+      ShipBattle._closeDialog();
+      if (!c.net) { App.showStatus('Die Rüstung hat alles abgefangen', 'success'); return; }
+      this._change(ch => Object.entries(c.loss).forEach(([key, loss]) => {
+        if (loss) this._setAttr(ch, key, this._getAttr(ch, key).current - loss);
+      }));
+    }, show);
+  },
+
+  _showRadiation() {
+    ShipBattle._dialog('Strahlungsdosis', `
+      <div class="gb-fields gb-fields-1"><label>Neue Dosis (Rad)<input id="kbRad" type="number" inputmode="numeric" min="0" placeholder="0"></label></div>
+      <p class="gb-hint">Wird zur bisherigen Dosis von ${window.currentCharacter.radiationDose || 0} Rad addiert.</p>
+      <div class="traits-actions">
+        <button class="btn-secondary" data-dlg="reset">Auf 0 setzen</button>
+        <button class="btn-secondary" data-dlg="close">Abbrechen</button>
+        <button class="btn-primary gb-btn-default" data-dlg="add">Hinzufügen</button>
+      </div>`,
+    (act, o) => {
+      const val = Math.max(0, parseInt(o.querySelector('#kbRad').value) || 0);
+      if (act === 'add' && !val) { o.querySelector('#kbRad').focus(); return; }
+      if (act === 'reset' && !confirm('Strahlungsdosis wirklich auf 0 zurücksetzen?')) return;
+      ShipBattle._closeDialog();
+      this._change(c => { c.radiationDose = act === 'reset' ? 0 : (c.radiationDose || 0) + val; });
     });
-  }
+  },
+
+  // ── Listener ─────────────────────────────────────────────────────────────
+
+  attachListeners() {
+    const root = document.querySelector('#combat-page .kb-page');
+    if (!root) return;
+    root.addEventListener('click', e => {
+      const el = e.target.closest('[data-act]');
+      if (el && !el.disabled) this._run(el.dataset.act);
+    });
+    root.querySelectorAll('.kb-select').forEach(sel =>
+      sel.addEventListener('change', () => this._equip(sel.dataset.kind, sel.value)));
+    document.getElementById('combatInitVal')?.addEventListener('change', e => {
+      const v = parseInt(e.target.value);
+      this._setInitiative(isNaN(v) ? null : v);
+    });
+  },
 };
