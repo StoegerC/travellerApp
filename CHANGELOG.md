@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.72.0] – 2027-01-01
+
 ### Neu
 - **Ausrüstung per Formular bearbeiten** (Traveller) – ein Tipp auf den Namen öffnet alle Werte
   mit großen Feldern, samt Bild und Beschreibung. „+ Hinzufügen“ ist jederzeit erreichbar, der
