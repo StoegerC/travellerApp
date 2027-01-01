@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.65.0] – 2027-01-01
+
 ### Geändert
 - **Orte-Liste übersichtlicher** – neue Spaltenreihenfolge: Kartenverknüpfung, Name, Sektor,
   Status, In-Game-Datum, danach UWP, Kampagne und Erstellt. Mit der Karte verknüpfte Orte
