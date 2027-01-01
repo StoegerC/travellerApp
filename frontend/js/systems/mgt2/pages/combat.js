@@ -436,6 +436,7 @@ const CombatPage = {
             <span class="${sCur === 0 ? 'scstat-red' : sCur < (ship.structureMax||0) ? 'scstat-yellow' : ''}">S: ${sCur}/${ship.structureMax||0}</span>
             <span>Pz: ${aCur}</span>
           </div>
+          <button class="gb-btn" id="openShipBattleBtn">Gefechtsstand</button>
         </div>
         <div class="ship-combat-roles">${inner}</div>
       </div>
@@ -596,6 +597,11 @@ const CombatPage = {
       valueId: 'tacDmVal', minusId: 'tacDmMinus', plusId: 'tacDmPlus',
       value: this._tacticsDM || 0, format: dmFormat,
     }, newValue => { this._tacticsDM = newValue; });
+
+    document.getElementById('openShipBattleBtn')?.addEventListener('click', () => {
+      ShipPage._activeTab = 'battle';
+      App.switchPage('ship');
+    });
 
     // Krit-Boxen im Schiffskampf-Block
     document.querySelectorAll('.ship-combat-section .ship-crit-box').forEach(btn => {

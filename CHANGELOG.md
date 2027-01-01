@@ -7,6 +7,17 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+### Neu
+- **Gefechtsstand** – neuer Sub-Tab im Schiff-Reiter für den Raumkampf:
+  - Schiffszeichnung mit allen Systemen. Beschädigte Systeme färben sich ein, Antippen
+    setzt die Schadensstufe.
+  - „Treffer einstecken“ zieht die Panzerung ab und verbucht den Rest auf Rumpf und
+    Struktur. Fällige kritische Treffer lassen sich direkt auswürfeln.
+  - Schütze: fertiger Angriffs-DM je Waffe mit Aufschlüsselung, Würfeltasten für Angriff
+    und Schaden, Munition wird beim Angriff abgezogen.
+  - Entfernungs-DM sind je Schiff anpassbar.
+- Schiffswaffen haben ein Feld „DM“ für den Angriffsbonus der Waffe.
+
 ---
 
 ## [3.67.1] – 2027-01-01

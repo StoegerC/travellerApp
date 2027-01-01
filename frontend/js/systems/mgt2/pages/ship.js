@@ -78,6 +78,7 @@ const ShipPage = {
     }
 
     const tabs = [
+      { id: 'battle',   label: 'Gefechtsstand' },
       { id: 'info',     label: 'Übersicht'    },
       { id: 'status',   label: 'Status'       },
       { id: 'cargo',    label: 'Fracht'       },
@@ -93,7 +94,8 @@ const ShipPage = {
     });
     html += '</div>';
 
-    if      (this._activeTab === 'info')     html += this._renderInfo(ship, character);
+    if      (this._activeTab === 'battle')   html += ShipBattle.render(ship, character);
+    else if (this._activeTab === 'info')     html += this._renderInfo(ship, character);
     else if (this._activeTab === 'status')   html += this._renderStatus(ship);
     else if (this._activeTab === 'cargo')    html += this._renderCargo(ship);
     else if (this._activeTab === 'crits')    html += this._renderCrits(ship);
@@ -607,6 +609,7 @@ const ShipPage = {
           <option value="spinal"   ${w.type==='spinal'   ?'selected':''}>Spinal</option>
         </select></td>
         <td><input class="sw-dmg"     value="${this._esc(w.damage   ||'')}" placeholder="1D6"></td>
+        <td><input class="sw-dm"      value="${w.dm != null ? this._esc(String(w.dm)) : ''}" type="number" placeholder="0"></td>
         <td><input class="sw-range"   value="${this._esc(w.range    ||'')}" placeholder="Nah/Mittel"></td>
         <td><input class="sw-traits"  value="${this._esc(w.traits   ||'')}" placeholder="AP 5 …"></td>
         <td><input class="sw-ammo"    value="${w.ammo    != null ? this._esc(String(w.ammo)) : ''}" type="number" min="0" placeholder="–"></td>
@@ -616,13 +619,13 @@ const ShipPage = {
       </tr>`;
       }).join('');
 
-      if (!rows) rows = `<tr><td colspan="9" class="ship-empty-cell">Keine Waffen eingetragen.</td></tr>`;
+      if (!rows) rows = `<tr><td colspan="10" class="ship-empty-cell">Keine Waffen eingetragen.</td></tr>`;
 
       return `<div class="ship-section">
         <div class="ship-add-row"><button id="shipAddWeaponBtn" class="btn-success">+ Waffe hinzufügen</button></div>
         <div class="ship-weapon-scroll">
           <table class="ship-weapon-table">
-            <thead><tr><th>Name</th><th>Typ</th><th>Schaden</th><th>Reichweite</th><th>Traits</th><th>Mun.</th><th>Max</th><th>Merkmale</th><th></th></tr></thead>
+            <thead><tr><th>Name</th><th>Typ</th><th>Schaden</th><th>DM</th><th>Reichweite</th><th>Traits</th><th>Mun.</th><th>Max</th><th>Merkmale</th><th></th></tr></thead>
             <tbody id="shipWeaponBody">${rows}</tbody>
           </table>
         </div>
@@ -637,6 +640,7 @@ const ShipPage = {
         <td class="sw-nm">${this._esc(w.name||'–')}</td>
         <td>${this._esc(w.type||'–')}</td>
         <td>${this._esc(w.damage||'–')}</td>
+        <td>${w.dm ? (w.dm > 0 ? '+' : '') + parseInt(w.dm) : '–'}</td>
         <td>${this._esc(w.range||'–')}</td>
         <td class="sw-traits-cell">${this._esc(w.traits||'–')}</td>
         <td>${hasMag
@@ -652,12 +656,12 @@ const ShipPage = {
       </tr>`;
     }).join('');
 
-    if (!rows) rows = `<tr><td colspan="7" class="ship-empty-cell">Keine Waffen eingetragen.</td></tr>`;
+    if (!rows) rows = `<tr><td colspan="8" class="ship-empty-cell">Keine Waffen eingetragen.</td></tr>`;
 
     return `<div class="ship-section">
       <div class="ship-weapon-scroll">
         <table class="ship-weapon-table">
-          <thead><tr><th data-f="text" data-fsort="text">Name</th><th data-f="list" data-fsort="text">Typ</th><th data-f="list" data-fsort="text">Schaden</th><th data-f="list" data-fsort="text">Reichweite</th><th data-f="text" data-fsort="text">Traits</th><th data-f="list" data-fsort="num">Munition</th><th>Merkmale</th></tr></thead>
+          <thead><tr><th data-f="text" data-fsort="text">Name</th><th data-f="list" data-fsort="text">Typ</th><th data-f="list" data-fsort="text">Schaden</th><th data-f="list" data-fsort="num">DM</th><th data-f="list" data-fsort="text">Reichweite</th><th data-f="text" data-fsort="text">Traits</th><th data-f="list" data-fsort="num">Munition</th><th>Merkmale</th></tr></thead>
           <tbody id="shipWeaponBody">${rows}</tbody>
         </table>
       </div>
@@ -1042,6 +1046,7 @@ const ShipPage = {
             name,
             type:    tr.querySelector('.sw-type')?.value   || 'turret',
             damage:  tr.querySelector('.sw-dmg')?.value    || '',
+            dm:      parseInt(tr.querySelector('.sw-dm')?.value) || undefined,
             range:   tr.querySelector('.sw-range')?.value  || '',
             traits:  tr.querySelector('.sw-traits')?.value || '',
             ammo:    ammoRaw    !== '' && ammoRaw    != null ? parseInt(ammoRaw)    : undefined,
@@ -1187,6 +1192,8 @@ const ShipPage = {
     // CSS versteckt solange das Modal geschlossen ist).
     MentionAutocomplete.attach('shipTxDesc',    'shipTxDescSuggestions',    char);
     MentionAutocomplete.attach('shipDebtNotes', 'shipDebtNotesSuggestions', char);
+
+    ShipBattle.attachListeners();
 
     // Crew: Personenvorschlag beim Eintragen von NPC-Mannschaftsmitgliedern
     this._attachCrewPersonAutocomplete(char);
@@ -1561,6 +1568,7 @@ const ShipPage = {
           <option value="spinal">Spinal</option>
         </select></td>
         <td><input class="sw-dmg"     placeholder="1D6"></td>
+        <td><input class="sw-dm"      type="number" placeholder="0"></td>
         <td><input class="sw-range"   placeholder="Nah/Mittel"></td>
         <td><input class="sw-traits"  placeholder="AP 5 …"></td>
         <td><input class="sw-ammo"    type="number" min="0" placeholder="–"></td>
