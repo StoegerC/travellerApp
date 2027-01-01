@@ -135,7 +135,7 @@ const EquipmentPage = {
         </tr>`;
       } else {
         rows += `<tr${it.equipped ? ' class="item-equipped"' : ''}>
-          <td class="eq-chk"><button class="equip-toggle${it.equipped ? ' on' : ''}" data-eqtype="melee" data-idx="${i}">${it.equipped ? '●' : '○'}</button></td>
+          <td class="eq-chk" data-fv="${it.equipped ? '0' : '1'}" data-fl="${it.equipped ? 'Aktiv' : 'Nicht aktiv'}"><button class="equip-toggle${it.equipped ? ' on' : ''}" data-eqtype="melee" data-idx="${i}">${it.equipped ? '●' : '○'}</button></td>
           <td class="eq-nm">${this._esc(it.name || '–')}</td>
           <td class="weapon-mod-val">${this._weaponMod(it, character)}</td>
           <td>${this._esc(it.damage || '–')}</td>
@@ -152,8 +152,8 @@ const EquipmentPage = {
     }
     return this._wrap(`<table class="equip-table">
       <thead><tr>
-        <th class="eq-chk">Aktiv</th><th>Name</th><th>${App.editMode ? 'Attribut / Skill' : 'Mod'}</th>
-        <th>Schaden</th><th>Art</th><th>TL</th><th>Kg</th><th>Traits</th><th>Merkmale</th>
+        <th class="eq-chk" data-f="list" data-fsort="text">Aktiv</th><th data-f="text" data-fsort="text">Name</th><th data-f="list" data-fkey="mod" data-fsort="num">${App.editMode ? 'Attribut / Skill' : 'Mod'}</th>
+        <th data-f="list" data-fsort="text">Schaden</th><th data-f="list" data-fsort="text">Art</th><th data-f="list" data-fsort="num">TL</th><th data-f="text" data-fsort="num">Kg</th><th data-f="text" data-fsort="text">Traits</th><th>Merkmale</th>
         ${App.editMode ? '<th></th>' : ''}
       </tr></thead>
       <tbody id="meleeBody">${rows}</tbody>
@@ -193,7 +193,7 @@ const EquipmentPage = {
         </tr>`;
       } else {
         rows += `<tr${it.equipped ? ' class="item-equipped"' : ''}>
-          <td class="eq-chk"><button class="equip-toggle${it.equipped ? ' on' : ''}" data-eqtype="ranged" data-idx="${i}">${it.equipped ? '●' : '○'}</button></td>
+          <td class="eq-chk" data-fv="${it.equipped ? '0' : '1'}" data-fl="${it.equipped ? 'Aktiv' : 'Nicht aktiv'}"><button class="equip-toggle${it.equipped ? ' on' : ''}" data-eqtype="ranged" data-idx="${i}">${it.equipped ? '●' : '○'}</button></td>
           <td class="eq-nm">${this._esc(it.name || '–')}</td>
           <td class="weapon-mod-val">${this._weaponMod(it, character)}</td>
           <td>${this._esc(it.damage || '–')}</td>
@@ -221,10 +221,10 @@ const EquipmentPage = {
     }
     return this._wrap(`<table class="equip-table">
       <thead><tr>
-        <th class="eq-chk">Aktiv</th><th>Name</th><th>${App.editMode ? 'Attribut / Skill' : 'Mod'}</th>
-        <th>Schaden</th><th>Art</th>
-        <th>Reichweite</th><th>Mag</th><th>Munition</th><th title="Reservemagazine">Reserve</th>
-        <th>Preis/Mag</th><th>TL</th><th>Kg</th><th>Traits</th><th>Merkmale</th>
+        <th class="eq-chk" data-f="list" data-fsort="text">Aktiv</th><th data-f="text" data-fsort="text">Name</th><th data-f="list" data-fkey="mod" data-fsort="num">${App.editMode ? 'Attribut / Skill' : 'Mod'}</th>
+        <th data-f="list" data-fsort="text">Schaden</th><th data-f="list" data-fsort="text">Art</th>
+        <th data-f="list" data-fsort="text">Reichweite</th><th data-f="list" data-fsort="num">Mag</th><th data-f="list" data-fsort="num">Munition</th><th title="Reservemagazine" data-f="list" data-fsort="num">Reserve</th>
+        <th data-f="text" data-fsort="num">Preis/Mag</th><th data-f="list" data-fsort="num">TL</th><th data-f="text" data-fsort="num">Kg</th><th data-f="text" data-fsort="text">Traits</th><th>Merkmale</th>
         ${App.editMode ? '<th></th>' : ''}
       </tr></thead>
       <tbody id="rangedBody">${rows}</tbody>
@@ -254,15 +254,15 @@ const EquipmentPage = {
         </tr>`;
       } else {
         rows += `<tr${it.equipped ? ' class="armor-active item-equipped"' : ''}>
-          <td class="eq-chk"><button class="equip-toggle${it.equipped ? ' on' : ''}" data-eqtype="armor" data-idx="${i}">${it.equipped ? '●' : '○'}</button></td>
+          <td class="eq-chk" data-fv="${it.equipped ? '0' : '1'}" data-fl="${it.equipped ? 'Aktiv' : 'Nicht aktiv'}"><button class="equip-toggle${it.equipped ? ' on' : ''}" data-eqtype="armor" data-idx="${i}">${it.equipped ? '●' : '○'}</button></td>
           <td class="eq-nm">${this._esc(it.name || '–')}</td>
           <td>${this._esc(it.protection || '–')}</td>
           <td>${this._esc(it.tl || '–')}</td>
           <td>${it.rad || '–'}</td>
           <td>${it.weight ? it.weight + ' kg' : '–'}</td>
           <td>${this._esc(it.requiredSkill || '–')}</td>
-          <td>${it.sealed    ? '✓' : '–'}</td>
-          <td>${it.layerable ? '✓' : '–'}</td>
+          <td data-fv="${it.sealed ? 'ja' : 'nein'}" data-fl="${it.sealed ? 'Ja' : 'Nein'}">${it.sealed ? '✓' : '–'}</td>
+          <td data-fv="${it.layerable ? 'ja' : 'nein'}" data-fl="${it.layerable ? 'Ja' : 'Nein'}">${it.layerable ? '✓' : '–'}</td>
           <td><button class="btn-info eq-traits" data-eqtype="armor" data-idx="${i}">Details</button></td>
         </tr>`;
       }
@@ -282,8 +282,8 @@ const EquipmentPage = {
 
     return this._wrap(`<table class="equip-table">
       <thead><tr>
-        <th class="eq-chk">Aktiv</th><th>Name</th><th>Schutz</th><th>TL</th><th>Rad</th><th>Kg</th>
-        <th>Skill</th><th>Sealed</th><th>Stapelbar</th><th>Merkmale</th>
+        <th class="eq-chk" data-f="list" data-fsort="text">Aktiv</th><th data-f="text" data-fsort="text">Name</th><th data-f="list" data-fsort="num">Schutz</th><th data-f="list" data-fsort="num">TL</th><th data-f="list" data-fsort="num">Rad</th><th data-f="text" data-fsort="num">Kg</th>
+        <th data-f="list" data-fsort="text">Skill</th><th data-f="list" data-fsort="text">Sealed</th><th data-f="list" data-fsort="text">Stapelbar</th><th>Merkmale</th>
         ${App.editMode ? '<th></th>' : ''}
       </tr></thead>
       <tbody id="armorBody">${rows}${totalRow}</tbody>
@@ -320,7 +320,7 @@ const EquipmentPage = {
     }
     return this._wrap(`<table class="equip-table">
       <thead><tr>
-        <th>Name</th><th>Menge</th><th>TL</th><th>Kg</th><th>Beschreibung</th><th>Merkmale</th>
+        <th data-f="text" data-fsort="text">Name</th><th data-f="list" data-fsort="num">Menge</th><th data-f="list" data-fsort="num">TL</th><th data-f="text" data-fsort="num">Kg</th><th data-f="text" data-fsort="text">Beschreibung</th><th>Merkmale</th>
         ${App.editMode ? '<th></th>' : ''}
       </tr></thead>
       <tbody id="miscBody">${rows}</tbody>
@@ -489,6 +489,12 @@ const EquipmentPage = {
         App.renderCurrentPage();
       });
     });
+
+    // Spaltenfilter/-sortierung nur im Lesemodus: im Edit-Modus ordnet save()
+    // die Zeilen über ihre Position den gespeicherten Einträgen zu.
+    if (!App.editMode) {
+      TableFilter.attach(document.querySelector('.equip-scroll .equip-table'), { id: 'equip-' + this._activeTab });
+    }
 
     // Add-row buttons
     document.getElementById('addMeleeBtn')?.addEventListener('click',  () => this._addRow('melee'));
