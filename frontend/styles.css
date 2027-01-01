@@ -9891,3 +9891,4 @@ body.dark-mode.red-alert .at-skill > b, body.dark-mode.red-alert .at-rename, bod
 body.dark-mode.red-alert .at-limit { color: #ffe9e7; }
 body.dark-mode.red-alert .at-page .training-card { background: #351014; border-color: #54191d; }
 body .at-page .gb-btn.training-complete-ready, body.dark-mode.red-alert .at-page .gb-btn.training-complete-ready { background: #0b7a56; border-color: #0b7a56; color: #fff; }
+.kb-split .gb-btn { flex: 1; }

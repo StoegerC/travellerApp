@@ -161,8 +161,9 @@ const EquipmentPage = {
     }
     if (item.skill) {
       const sk = (character.skills || []).find(s => s.name === item.skill && !s._deleted);
-      const lv = sk ? parseInt(sk.level) || 0 : 0;
-      total += lv; hasValue = true;
+      const skillDm = App._system().skillDm;
+      total += skillDm ? skillDm(character, item.skill) : sk ? parseInt(sk.level) || 0 : 0;
+      hasValue = true;
     }
     if (!hasValue) return '–';
     return total >= 0 ? `+${total}` : `${total}`;

@@ -88,6 +88,8 @@ const Mgt2System = {
 
   // Ausrüstung über Formular und Suche statt Bearbeitungstabelle (equipment.js)
   equipmentForm: true,
+  // DM eines Skills inkl. Spezialisierungs- und Ungelernt-Regel
+  skillDm: (character, name) => TravellerSkills.dm(character, name),
 
   // Währung & Finanz-Kategorien (Phase 2, Feld-Audit Fund F5): Kern-Seiten
   // (finances.js, equipment.js, notes.js) fragen App._currency()/
