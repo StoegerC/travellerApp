@@ -20,6 +20,10 @@ Regelwerte nach der Explorer's Edition (Apr 2024) abgeglichen, nur Traveller:
 - **Sensor Lock** gibt Angriffen DM +2 statt eines Bonuswürfels.
 - **Schiffsreparatur** – Engineer + INT oder EDU, minus Schwere des Schadens, +1 je weiterer Runde
   Arbeit am selben System.
+- **Reaktionen** (Ausweichen, Parieren) geben je DM −1 auf die Angriffe im nächsten eigenen Zug, bis
+  „Zug beendet“ getippt wird. Der Abzug von 2 auf die Initiative entfällt.
+- **Bulky** – unter STR 9 zählt die Differenz zwischen STR-DM und +1 als Malus auf jeden Angriff mit
+  der Waffe, im Kampf und in der Ausrüstung. Die Rückstoß-Warnung über „Heft“ entfällt.
 
 ### Behoben
 - **Spezialisierungen** – wer z.B. „Gun Cbt: Slug“ gelernt hat, beherrscht die übrigen der Gruppe

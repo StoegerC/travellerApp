@@ -90,6 +90,8 @@ const Mgt2System = {
   equipmentForm: true,
   // DM eines Skills inkl. Spezialisierungs- und Ungelernt-Regel
   skillDm: (character, name) => TravellerSkills.dm(character, name),
+  // Zusätzlicher DM einer Waffe aus ihren Merkmalen (Bulky)
+  weaponDm: (character, item) => CombatPage._bulkyDm(item, character),
 
   // Währung & Finanz-Kategorien (Phase 2, Feld-Audit Fund F5): Kern-Seiten
   // (finances.js, equipment.js, notes.js) fragen App._currency()/

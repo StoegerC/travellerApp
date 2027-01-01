@@ -14,6 +14,7 @@ const CombatPage = {
 
   _roll: null,     // { key, dice, drop, dm, total, label, rolling }
   _otherDm: 0,     // flüchtig: sonstige Umstände für den Angriff
+  _reactions: 0,   // flüchtig: Reaktionen seit dem letzten eigenen Zug, je DM −1
   _burst: false,   // flüchtig: Feuerstoß statt Einzelschuss
   _effect: null,   // { key, value } des letzten Angriffs, geht in den nächsten Schadenswurf
 
@@ -73,6 +74,9 @@ const CombatPage = {
     if (item.attribute && character.attributes?.[item.attribute]) {
       parts.push([Mgt2System.characteristicLabels[item.attribute] || item.attribute, this._getAttr(character, item.attribute).dm]);
     }
+    const bulky = this._bulkyDm(item, character);
+    if (bulky) parts.push(['Bulky', bulky]);
+    if (this._reactions) parts.push(['Reaktionen', -this._reactions]);
     if (this._otherDm) parts.push(['Weitere', this._otherDm]);
     return parts;
   },
@@ -123,9 +127,10 @@ const CombatPage = {
     return m ? parseInt(m[1]) : null;
   },
 
-  _parseHeft(traits) {
-    const m = String(traits || '').match(/Heft\s+(\d+)/i);
-    return m ? parseInt(m[1]) : null;
+  // Bulky: unter STR 9 zählt die Differenz zwischen STR-DM und +1 als Malus
+  _bulkyDm(item, character) {
+    if (!/\bbulky\b/i.test(item.traits || '')) return 0;
+    return Math.min(0, this._getAttr(character, 'strength').dm - 1);
   },
 
   // ── Zustand ──────────────────────────────────────────────────────────────
@@ -207,9 +212,6 @@ const CombatPage = {
     const ammo   = parseInt(item.ammo) || 0;
     const dmg    = ShipBattle._parseDamage(item.damage);
     const extra  = ShipBattle._sum(this._damageExtras(item, character));
-    const heft   = group.id === 'melee' ? this._parseHeft(item.traits) : null;
-    const strDM  = this._getAttr(character, 'strength').dm;
-    const recoil = heft !== null && heft > strDM ? heft - strDM : 0;
     return `<div class="gb-weapon">
       <div class="gb-head">${select}<span class="gb-dm">DM ${this._fmt(ShipBattle._sum(parts))}</span></div>
       <div class="gb-parts">${parts.map(p => `<span>${this._esc(p[0])} <b>${this._fmt(p[1])}</b></span>`).join('')}
@@ -223,7 +225,6 @@ const CombatPage = {
       </div>
       ${this._renderRoll(this._key(item))}
       ${group.id === 'ranged' ? this._renderAmmo(item, key, ammo, mag) : ''}
-      ${recoil ? `<div class="combat-recoil-warn">⚠ Recoil: −${recoil} Initiative (Heft ${heft} > STR-DM ${this._fmtDM(strDM)})</div>` : ''}
     </div>`;
   },
 
@@ -287,10 +288,16 @@ const CombatPage = {
         <label class="kb-init-label" for="combatInitVal">Initiative</label>
         <input type="number" class="kb-init-val" id="combatInitVal" value="${init ?? ''}" placeholder="–">
         <button class="gb-btn gb-btn-primary" data-act="init-roll">Würfeln (${initLabel} ${this._fmt(initDm)})</button>
-        <button class="gb-btn" data-act="init:-2">Reaktion −2</button>
         <button class="gb-btn" data-act="init:-1" aria-label="Initiative verringern">−</button>
         <button class="gb-btn" data-act="init:1" aria-label="Initiative erhöhen">+</button>
         <span class="combat-status combat-status-${status.cls}">${status.text}</span>
+      </div>
+      <div class="kb-init">
+        <button class="gb-btn" data-act="react">Reaktion</button>
+        <span class="gb-hint" aria-live="polite">${this._reactions
+          ? `<b>DM −${this._reactions}</b> auf alle Aktionen in deinem nächsten Zug`
+          : 'Ausweichen oder Parieren: je DM −1 auf deine nächsten Aktionen'}</span>
+        ${this._reactions ? '<button class="gb-btn" data-act="react-end">Zug beendet</button>' : ''}
       </div>
       <div class="gb">
         <div class="gb-col"><div class="gb-panel">
@@ -405,10 +412,13 @@ const CombatPage = {
       case 'init':      this._setInitiative((this._initiative(char) ?? 0) + parseInt(a)); break;
       case 'init-roll': {
         const dice = this._d6() + this._d6(), [label, dm] = this._initAttr(char);
+        this._reactions = 0; // neuer Kampf
         this._setInitiative(dice + dm - ShipBattle._TARGET);
         App.showStatus(`Wurf ${dice}, ${label} ${this._fmt(dm)}, minus ${ShipBattle._TARGET}`, 'success');
         break;
       }
+      case 'react':     this._reactions++; this._refresh(); break;
+      case 'react-end': this._reactions = 0; this._refresh(); break;
       case 'other':     this._otherDm = Math.max(-20, Math.min(20, this._otherDm + parseInt(a))); this._refresh(); break;
       case 'burst':     this._burst = a === '1'; this._refresh(); break;
       case 'attack': {

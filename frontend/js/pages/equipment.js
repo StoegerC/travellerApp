@@ -166,6 +166,7 @@ const EquipmentPage = {
       hasValue = true;
     }
     if (!hasValue) return '–';
+    total += App._system().weaponDm?.(character, item) || 0;
     return total >= 0 ? `+${total}` : `${total}`;
   },
 
@@ -774,7 +775,7 @@ const EquipmentPage = {
       ['damage', 'Schaden', 'text', '3D6'], ['damageType', 'Art', 'text', 'P'],
     ];
     return {
-      melee:  [...weapon, ...common, ['traits', 'Traits', 'wide', 'Heft 1, Bulky']],
+      melee:  [...weapon, ...common, ['traits', 'Traits', 'wide', 'AP 2, Bulky']],
       ranged: [...weapon, ['range', 'Reichweite', 'text', '50/200'], ['magazine', 'Magazin', 'number'],
         ['ammo', 'Munition', 'number'], ['reserveMags', 'Reservemagazine', 'number'],
         ['ammoCost', `Preis je Magazin (${App._currency()})`, 'text'], ...common, ['traits', 'Traits', 'wide', 'Auto 3, AP 5']],
