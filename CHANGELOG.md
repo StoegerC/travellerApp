@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.71.0] – 2027-01-01
+
 ### Neu
 - **Treffer einstecken im Kampf-Reiter** – Schaden und AP eingeben, die App zieht den Schutz ab
   und verbucht den Rest auf END, dann auf STR und DEX. Die Verteilung lässt sich ändern, das
