@@ -9,6 +9,18 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ---
 
+## [3.67.1] – 2027-01-01
+
+### Behoben
+- **Gelöschte Schiffswaffen** erscheinen nicht mehr im Kampf-Reiter, ebenso wenig ein
+  gelöschtes Schiff.
+- Beim Löschen einer Schiffswaffe behalten die übrigen Waffen ihre eigenen Merkmale.
+  Bisher rutschten diese um eine Zeile weiter.
+- Gelöschte Schiffswaffen bleiben auch nach weiterem Speichern als gelöscht vermerkt und
+  können beim Abgleich mit anderen Geräten nicht mehr zurückkommen.
+
+---
+
 ## [3.67.0] – 2027-01-01
 
 ### Geändert

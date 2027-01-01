@@ -574,11 +574,11 @@ const ShipPage = {
       });
   },
 
-  _showWeaponNote(idx) {
+  _showWeaponNote(id) {
     const char   = window.currentCharacter;
     const ship   = this._ship(char);
     if (!ship) return;
-    const weapon = (ship.weapons || []).filter(w => !w._deleted)[idx];
+    const weapon = (ship.weapons || []).find(w => w.id === id && !w._deleted);
     if (!weapon) return;
 
     this._showNoteModal(`${weapon.name || 'Waffe'} – Merkmale`, 'Merkmale',
@@ -598,7 +598,7 @@ const ShipPage = {
     if (App.editMode) {
       let rows = weapons.map((w, i) => {
         const hasNote = !!(w.details && w.details.trim());
-        return `<tr>
+        return `<tr data-id="${this._esc(w.id)}">
         <td><input class="sw-name"    value="${this._esc(w.name)}"></td>
         <td><select class="sw-type">
           <option value="turret"   ${w.type==='turret'   ?'selected':''}>Turret</option>
@@ -611,7 +611,7 @@ const ShipPage = {
         <td><input class="sw-traits"  value="${this._esc(w.traits   ||'')}" placeholder="AP 5 …"></td>
         <td><input class="sw-ammo"    value="${w.ammo    != null ? this._esc(String(w.ammo)) : ''}" type="number" min="0" placeholder="–"></td>
         <td><input class="sw-ammomax" value="${w.ammoMax != null ? this._esc(String(w.ammoMax)) : ''}" type="number" min="0" placeholder="–"></td>
-        <td class="ship-weapon-note-cell"><button class="btn-info sw-details${hasNote ? ' has-note' : ''}" data-idx="${i}">Merkmale${hasNote ? ' •' : ''}</button></td>
+        <td class="ship-weapon-note-cell"><button class="btn-info sw-details${hasNote ? ' has-note' : ''}">Merkmale${hasNote ? ' •' : ''}</button></td>
         <td><button class="btn-danger sw-rm" data-idx="${i}">✕</button></td>
       </tr>`;
       }).join('');
@@ -633,7 +633,7 @@ const ShipPage = {
     let rows = weapons.map((w, i) => {
       const hasMag  = w.ammoMax != null && w.ammoMax !== '';
       const hasNote = !!(w.details && w.details.trim());
-      return `<tr>
+      return `<tr data-id="${this._esc(w.id)}">
         <td class="sw-nm">${this._esc(w.name||'–')}</td>
         <td>${this._esc(w.type||'–')}</td>
         <td>${this._esc(w.damage||'–')}</td>
@@ -648,7 +648,7 @@ const ShipPage = {
              </div>`
           : '–'}
         </td>
-        <td class="ship-weapon-note-cell"><button class="btn-info sw-details${hasNote ? ' has-note' : ''}" data-idx="${i}">Merkmale${hasNote ? ' •' : ''}</button></td>
+        <td class="ship-weapon-note-cell"><button class="btn-info sw-details${hasNote ? ' has-note' : ''}">Merkmale${hasNote ? ' •' : ''}</button></td>
       </tr>`;
     }).join('');
 
@@ -1024,18 +1024,21 @@ const ShipPage = {
     } else if (this._activeTab === 'weapons' && App.editMode) {
       const body = document.getElementById('shipWeaponBody');
       if (body) {
-        // existing = exakt die Liste, aus der die Tabellenzeilen gerendert wurden
-        // (Tombstones ausgeblendet, siehe _renderWeapons) — nötig, damit der
-        // Zeilenindex i korrekt auf existing[i] passt.
-        const existing = (ship.weapons || []).filter(w => !w._deleted);
+        // Zuordnung Zeile → Waffe über die id an der Zeile, nicht über die
+        // Position: nach dem Entfernen einer Zeile würden sonst alle folgenden
+        // Waffen id und Merkmale der jeweils vorherigen erben.
+        const byId = new Map((ship.weapons || []).map(w => [w.id, w]));
         const now = new Date().toISOString();
         const updated = Array.from(body.querySelectorAll('tr')).flatMap((tr, i) => {
           const name = tr.querySelector('.sw-name')?.value?.trim();
           if (!name) return [];
           const ammoRaw    = tr.querySelector('.sw-ammo')?.value;
           const ammoMaxRaw = tr.querySelector('.sw-ammomax')?.value;
+          // Neue Zeilen behalten ihre id auch über weitere Autosaves hinweg.
+          if (!tr.dataset.id) tr.dataset.id = 'swp-' + Date.now() + i;
+          const existing = byId.get(tr.dataset.id);
           const item = {
-            id:      existing[i]?.id || ('swp-' + Date.now() + i),
+            id:      tr.dataset.id,
             name,
             type:    tr.querySelector('.sw-type')?.value   || 'turret',
             damage:  tr.querySelector('.sw-dmg')?.value    || '',
@@ -1043,19 +1046,20 @@ const ShipPage = {
             traits:  tr.querySelector('.sw-traits')?.value || '',
             ammo:    ammoRaw    !== '' && ammoRaw    != null ? parseInt(ammoRaw)    : undefined,
             ammoMax: ammoMaxRaw !== '' && ammoMaxRaw != null ? parseInt(ammoMaxRaw) : undefined,
-            details: existing[i]?.details || '',
+            details: existing?.details || '',
             _deleted: false,
             deletedAt: null,
           };
-          return [this._stampUpdatedAt(item, existing[i])];
+          return [this._stampUpdatedAt(item, existing?._deleted ? null : existing)];
         });
         // Zeilen, die aus der Tabelle entfernt wurden (✕-Button), als Tombstone
         // erhalten statt komplett zu löschen, damit die Löschung über den
-        // Sync-Merge propagiert.
+        // Sync-Merge propagiert. Bereits vorhandene Tombstones bleiben
+        // unverändert, sonst käme die Waffe beim nächsten Merge zurück.
         const survivingIds = new Set(updated.map(u => u.id));
-        const tombstoned = existing
+        const tombstoned = [...byId.values()]
           .filter(w => !survivingIds.has(w.id))
-          .map(w => ({ ...w, _deleted: true, deletedAt: now, updatedAt: now }));
+          .map(w => w._deleted ? w : { ...w, _deleted: true, deletedAt: now, updatedAt: now });
         ship.weapons = [...updated, ...tombstoned];
       }
     } else if (this._activeTab === 'cargo' && App.editMode) {
@@ -1574,7 +1578,7 @@ const ShipPage = {
 
     // Bewaffnung: Merkmale-Modal (Markdown, analog Krit-Notizen)
     document.querySelectorAll('.sw-details').forEach(btn => {
-      btn.addEventListener('click', () => this._showWeaponNote(parseInt(btn.dataset.idx)));
+      btn.addEventListener('click', () => this._showWeaponNote(btn.closest('tr')?.dataset.id));
     });
 
     // Bewaffnung: Munition +/− (Ansichtsmodus)
