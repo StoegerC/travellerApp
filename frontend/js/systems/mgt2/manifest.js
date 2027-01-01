@@ -86,6 +86,9 @@ const Mgt2System = {
     intelligence: 'INT', education: 'EDU', socialStatus: 'SOZ', psi: 'PSI',
   },
 
+  // Ausrüstung über Formular und Suche statt Bearbeitungstabelle (equipment.js)
+  equipmentForm: true,
+
   // Währung & Finanz-Kategorien (Phase 2, Feld-Audit Fund F5): Kern-Seiten
   // (finances.js, equipment.js, notes.js) fragen App._currency()/
   // _financeCategories() statt "Cr" bzw. die Kategorienliste hart zu kennen.

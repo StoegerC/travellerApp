@@ -11,6 +11,8 @@ CODE-QUALITÄT
     (verhaltensändernd, nur im Browser testbar). Nächster risikoarmer
     Mixin-Kandidat: das Tag-Picker-System (_tagPicker/_attachTagPicker/_removeTag).
 [ ] ship.js (1.548 Zeilen) beobachten
+[ ] Ausrüstung: Traglast mit Gesamtgewicht und Warnung (Regel aus dem Buch fehlt), dazu
+    Lagerort je Gegenstand (am Körper, Schiff, Lager); Kauf/Verkauf mit Buchung
 [ ] Kampf-Reiter: Modifikatoren zum Antippen (Zielen, Deckung, Entfernung, Bewegung) und
     Erste Hilfe mit Probe und Heilung; Feuerstoß-Regel, Vollautomatik und STR-DM auf
     Nahkampfschaden mit dem Regelbuch abgleichen

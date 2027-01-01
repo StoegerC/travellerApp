@@ -1,5 +1,6 @@
 const EquipmentPage = {
   _activeTab: 'melee',
+  _query: '',
   skillNames: typeof TravellerSkills !== 'undefined' ? TravellerSkills.getSkills() : [],
 
   _esc(s) {
@@ -21,6 +22,47 @@ const EquipmentPage = {
     };
   },
 
+  // Formular statt Bearbeitungstabelle (Manifest-Schlüssel equipmentForm)
+  _formMode()  { return !!App._system().equipmentForm; },
+  _tableEdit() { return App.editMode && !this._formMode(); },
+
+  _byId(id) { return (window.currentCharacter?.equipment || []).find(e => String(e.id) === String(id) && !e._deleted); },
+
+  // Altbestand ohne id: anhand der Position vergeben, damit mehrere Geräte
+  // denselben Gegenstand gleich benennen.
+  _ensureIds(character) {
+    const ids = new Set((character.equipment || []).map(e => e.id));
+    (character.equipment || []).forEach((e, i) => {
+      if (e.id) return;
+      let id = `eq-${e.type}-${i}`;
+      while (ids.has(id)) id += 'x';
+      ids.add(id);
+      e.id = id;
+    });
+  },
+
+  // Jede Aktion im Lesemodus ist ein eigener Undo-Schritt
+  _change(fn) {
+    const char = window.currentCharacter;
+    if (!char) return;
+    App._takeSnapshot();
+    fn(char);
+    Storage.saveCharacter(char);
+  },
+
+  // Anlegen/Ablegen: je Art eine Waffe, Rüstungen nur mit „Stapelbar“ zusammen
+  _setEquipped(character, item, on) {
+    const now = new Date().toISOString();
+    const set = (e, v) => { if (!!e.equipped !== v) { e.equipped = v; e.updatedAt = now; } };
+    if (on) {
+      const tab = ['melee', 'ranged', 'armor'].find(t => this._tabOwns(t, item.type));
+      this._d(character)[tab]?.forEach(e => {
+        if (e !== item && (tab !== 'armor' || (!item.layerable && !e.layerable))) set(e, false);
+      });
+    }
+    set(item, on);
+  },
+
   _tabOwns(tab, type) {
     if (tab === 'melee')  return type === 'melee';
     if (tab === 'ranged') return type === 'ranged' || type === 'weapon';
@@ -37,6 +79,7 @@ const EquipmentPage = {
 
   // ─── RENDER ─────────────────────────────────────────────────────────────
   render(character) {
+    this._ensureIds(character);
     const data = this._d(character);
     const tabs = [
       { id: 'melee',    label: 'Nahkampf',  n: data.melee.length  },
@@ -46,7 +89,12 @@ const EquipmentPage = {
       { id: 'finances', label: 'Finanzen',  n: 0                  },
     ];
 
-    let html = '<h2>Ausrüstung & Finanzen</h2><div class="equip-subtabs">';
+    let html = '<h2>Ausrüstung & Finanzen</h2>';
+    if (this._formMode()) {
+      html += `<input type="search" id="equipSearch" class="equip-search" placeholder="Ganze Ausrüstung durchsuchen" aria-label="Ganze Ausrüstung durchsuchen" value="${this._esc(this._query)}">
+        <div id="equipResults" hidden></div>`;
+    }
+    html += '<div id="equipTabs"><div class="equip-subtabs">';
     tabs.forEach(t => {
       html += `<button class="equip-subtab${this._activeTab === t.id ? ' active' : ''}" data-tab="${t.id}">
         ${t.label}${t.n ? ` <span class="subtab-count">${t.n}</span>` : ''}
@@ -60,7 +108,7 @@ const EquipmentPage = {
     else if (this._activeTab === 'finances') html += FinancesPage.render(character);
     else                                     html += this._miscTab(data.misc);
 
-    return html;
+    return html + '</div>';
   },
 
   // Für den PDF-Export (siehe pdf-export.js): alle vier Kategorien
@@ -80,7 +128,7 @@ const EquipmentPage = {
 
   _wrap(tableHtml, addId) {
     return `<div class="equip-section">
-      ${App.editMode && addId ? `<div class="equip-add-row"><button id="${addId}" class="btn-success">+ Hinzufügen</button></div>` : ''}
+      ${(this._tableEdit() || this._formMode()) && addId ? `<div class="equip-add-row"><button id="${addId}" class="btn-success">+ Hinzufügen</button></div>` : ''}
       <div class="equip-scroll">${tableHtml}</div>
     </div>`;
   },
@@ -120,48 +168,109 @@ const EquipmentPage = {
     return total >= 0 ? `+${total}` : `${total}`;
   },
 
+  // Zeile der Bearbeitungstabelle, auch für neue (it = {})
+  _editRow(type, it) {
+    if (type === 'melee') return `<tr data-id="${this._esc(it.id)}">
+        <td class="eq-chk"><input type="checkbox" class="eq-equipped" ${it.equipped ? 'checked' : ''}></td>
+        <td><input class="m-name"   placeholder="Name" value="${this._esc(it.name)}"></td>
+        <td class="weapon-mod-edit">
+          ${this._attrSel('m-attr', it.attribute)}
+          ${this._skillSel('m-skill', it.skill)}
+        </td>
+        <td><input class="m-dmg"    value="${this._esc(it.damage)}"     placeholder="2D6"></td>
+        <td><input class="m-dtype"  value="${this._esc(it.damageType)}" placeholder="B/P/S"></td>
+        <td><input class="m-tl"     value="${this._esc(it.tl)}"     type="number" min="0" max="20"></td>
+        <td><input class="m-weight" value="${this._esc(it.weight)}" type="number" step="0.1"></td>
+        <td><input class="m-traits" value="${this._esc(it.traits || '')}" placeholder="Auto 3, Bulky …"></td>
+        <td><button class="btn-info eq-traits">Details</button></td>
+        <td><button class="btn-danger eq-rm">✕</button></td>
+      </tr>`;
+    if (type === 'ranged') return `<tr data-id="${this._esc(it.id)}">
+        <td class="eq-chk"><input type="checkbox" class="eq-equipped" ${it.equipped ? 'checked' : ''}></td>
+        <td><input class="r-name"   placeholder="Name" value="${this._esc(it.name)}"></td>
+        <td class="weapon-mod-edit">
+          ${this._attrSel('r-attr', it.attribute)}
+          ${this._skillSel('r-skill', it.skill)}
+        </td>
+        <td><input class="r-dmg"    value="${this._esc(it.damage)}"     placeholder="3D6"></td>
+        <td><input class="r-dtype"  value="${this._esc(it.damageType)}" placeholder="P"></td>
+        <td><input class="r-range"  value="${this._esc(it.range)}"      placeholder="50/200"></td>
+        <td><input class="r-mag"    value="${this._esc(it.magazine)}"   type="number" min="0"></td>
+        <td class="ammo-cell">
+          <div class="ammo-ctrl">
+            <button class="ammo-btn ammo-m">−</button>
+            <input  class="r-ammo ammo-inp" value="${parseInt(it.ammo) || 0}" type="number" min="0">
+            <button class="ammo-btn ammo-p">+</button>
+          </div>
+        </td>
+        <td><input class="r-reservemags" value="${parseInt(it.reserveMags) || 0}" type="number" min="0" title="Reservemagazine"></td>
+        <td><input class="r-acost"  value="${this._esc(it.ammoCost)}"   placeholder="${App._currency()}"></td>
+        <td><input class="r-tl"     value="${this._esc(it.tl)}"         type="number" min="0" max="20"></td>
+        <td><input class="r-weight" value="${this._esc(it.weight)}"     type="number" step="0.1"></td>
+        <td><input class="r-traits" value="${this._esc(it.traits || '')}" placeholder="Auto 3, Bulky …"></td>
+        <td><button class="btn-info eq-traits">Details</button></td>
+        <td><button class="btn-danger eq-rm">✕</button></td>
+      </tr>`;
+    if (type === 'armor') return `<tr data-id="${this._esc(it.id)}">
+        <td class="eq-chk"><input type="checkbox" class="eq-equipped" ${it.equipped ? 'checked' : ''}></td>
+        <td><input class="a-name"   placeholder="Name" value="${this._esc(it.name)}"></td>
+        <td><input class="a-prot"   value="${this._esc(it.protection)}" type="number" min="0"></td>
+        <td><input class="a-tl"     value="${this._esc(it.tl)}"         type="number" min="0" max="20"></td>
+        <td><input class="a-rad"    value="${this._esc(it.rad)}"        type="number" min="0"></td>
+        <td><input class="a-weight" value="${this._esc(it.weight)}"     type="number" step="0.1"></td>
+        <td>${this._skillSel('a-skill', it.requiredSkill)}</td>
+        <td class="eq-chk"><input type="checkbox" class="a-sealed"    ${it.sealed    ? 'checked' : ''}></td>
+        <td class="eq-chk"><input type="checkbox" class="a-layerable" ${it.layerable ? 'checked' : ''}></td>
+        <td><button class="btn-info eq-traits">Details</button></td>
+        <td><button class="btn-danger eq-rm">✕</button></td>
+      </tr>`;
+    return `<tr data-id="${this._esc(it.id)}">
+        <td><input class="mi-name" placeholder="Name" value="${this._esc(it.name)}"></td>
+        <td><input class="mi-qty"  value="${this._qty(it)}" type="number" min="0"></td>
+        <td><input class="mi-tl"   value="${this._esc(it.tl)}"            type="number" min="0" max="20"></td>
+        <td><input class="mi-wt"   value="${this._esc(it.weight)}"        type="number" step="0.1"></td>
+        <td><input class="mi-desc" value="${this._esc(it.description)}"></td>
+        <td><button class="btn-info eq-traits">Details</button></td>
+        <td><button class="btn-danger eq-rm">✕</button></td>
+      </tr>`;
+  },
+
+  _nameCell(it) {
+    const name = this._esc(it.name || '–');
+    return this._formMode() ? `<button class="eq-open" data-id="${this._esc(it.id)}">${name}</button>` : name;
+  },
+
+  // 0 ist eine gültige Menge (aufgebraucht), nur fehlend zählt als 1
+  _qty(it) { const n = parseInt(it.quantity); return Number.isNaN(n) ? 1 : n; },
+
   // ─── TAB: NAHKAMPF ──────────────────────────────────────────────────────
   _meleeTab(items, character) {
     let rows = '';
-    items.forEach((it, i) => {
-      if (App.editMode) {
-        rows += `<tr>
-          <td class="eq-chk"><input type="checkbox" class="eq-equipped" ${it.equipped ? 'checked' : ''}></td>
-          <td><input class="m-name"   value="${this._esc(it.name)}"></td>
-          <td class="weapon-mod-edit">
-            ${this._attrSel('m-attr', it.attribute)}
-            ${this._skillSel('m-skill', it.skill)}
-          </td>
-          <td><input class="m-dmg"    value="${this._esc(it.damage)}"     placeholder="2D6"></td>
-          <td><input class="m-dtype"  value="${this._esc(it.damageType)}" placeholder="B/P/S"></td>
-          <td><input class="m-tl"     value="${this._esc(it.tl)}"     type="number" min="0" max="20"></td>
-          <td><input class="m-weight" value="${this._esc(it.weight)}" type="number" step="0.1"></td>
-          <td><input class="m-traits" value="${this._esc(it.traits || '')}" placeholder="Auto 3, Bulky …"></td>
-          <td><button class="btn-info   eq-traits" data-eqtype="melee" data-idx="${i}">Details</button></td>
-          <td><button class="btn-danger eq-rm"     data-eqtype="melee" data-idx="${i}">✕</button></td>
-        </tr>`;
+    items.forEach(it => {
+      if (this._tableEdit()) {
+        rows += this._editRow('melee', it);
       } else {
         rows += `<tr${it.equipped ? ' class="item-equipped"' : ''}>
-          <td class="eq-chk" data-fv="${it.equipped ? '0' : '1'}" data-fl="${it.equipped ? 'Aktiv' : 'Nicht aktiv'}"><button class="equip-toggle${it.equipped ? ' on' : ''}" data-eqtype="melee" data-idx="${i}">${it.equipped ? '●' : '○'}</button></td>
-          <td class="eq-nm">${this._esc(it.name || '–')}</td>
+          <td class="eq-chk" data-fv="${it.equipped ? '0' : '1'}" data-fl="${it.equipped ? 'Aktiv' : 'Nicht aktiv'}"><button class="equip-toggle${it.equipped ? ' on' : ''}" data-id="${this._esc(it.id)}">${it.equipped ? '●' : '○'}</button></td>
+          <td class="eq-nm">${this._nameCell(it)}</td>
           <td class="weapon-mod-val">${this._weaponMod(it, character)}</td>
           <td>${this._esc(it.damage || '–')}</td>
           <td>${this._esc(it.damageType || '–')}</td>
           <td>${this._esc(it.tl || '–')}</td>
           <td>${it.weight ? it.weight + ' kg' : '–'}</td>
           <td class="eq-traits-cell">${this._esc(it.traits || '–')}</td>
-          <td><button class="btn-info eq-traits" data-eqtype="melee" data-idx="${i}">Details</button></td>
+          <td><button class="btn-info eq-traits" data-id="${this._esc(it.id)}">Details</button></td>
         </tr>`;
       }
     });
     if (!items.length) {
-      rows = `<tr><td colspan="${App.editMode ? 10 : 9}" class="eq-empty">Keine Nahkampfwaffen eingetragen.</td></tr>`;
+      rows = `<tr><td colspan="${this._tableEdit() ? 10 : 9}" class="eq-empty">Keine Nahkampfwaffen eingetragen.</td></tr>`;
     }
     return this._wrap(`<table class="equip-table">
       <thead><tr>
-        <th class="eq-chk" data-f="list" data-fsort="text">Aktiv</th><th data-f="text" data-fsort="text">Name</th><th data-f="list" data-fkey="mod" data-fsort="num">${App.editMode ? 'Attribut / Skill' : 'Mod'}</th>
+        <th class="eq-chk" data-f="list" data-fsort="text">Aktiv</th><th data-f="text" data-fsort="text">Name</th><th data-f="list" data-fkey="mod" data-fsort="num">${this._tableEdit() ? 'Attribut / Skill' : 'Mod'}</th>
         <th data-f="list" data-fsort="text">Schaden</th><th data-f="list" data-fsort="text">Art</th><th data-f="list" data-fsort="num">TL</th><th data-f="text" data-fsort="num">Kg</th><th data-f="text" data-fsort="text">Traits</th><th>Merkmale</th>
-        ${App.editMode ? '<th></th>' : ''}
+        ${this._tableEdit() ? '<th></th>' : ''}
       </tr></thead>
       <tbody id="meleeBody">${rows}</tbody>
     </table>`, 'addMeleeBtn');
@@ -170,38 +279,13 @@ const EquipmentPage = {
   // ─── TAB: FERNKAMPF ─────────────────────────────────────────────────────
   _rangedTab(items, character) {
     let rows = '';
-    items.forEach((it, i) => {
-      if (App.editMode) {
-        rows += `<tr>
-          <td class="eq-chk"><input type="checkbox" class="eq-equipped" ${it.equipped ? 'checked' : ''}></td>
-          <td><input class="r-name"   value="${this._esc(it.name)}"></td>
-          <td class="weapon-mod-edit">
-            ${this._attrSel('r-attr', it.attribute)}
-            ${this._skillSel('r-skill', it.skill)}
-          </td>
-          <td><input class="r-dmg"    value="${this._esc(it.damage)}"     placeholder="3D6"></td>
-          <td><input class="r-dtype"  value="${this._esc(it.damageType)}" placeholder="P"></td>
-          <td><input class="r-range"  value="${this._esc(it.range)}"      placeholder="50/200"></td>
-          <td><input class="r-mag"    value="${this._esc(it.magazine)}"   type="number" min="0"></td>
-          <td class="ammo-cell">
-            <div class="ammo-ctrl">
-              <button class="ammo-btn ammo-m" data-idx="${i}">−</button>
-              <input  class="r-ammo ammo-inp" value="${parseInt(it.ammo) || 0}" type="number" min="0">
-              <button class="ammo-btn ammo-p" data-idx="${i}">+</button>
-            </div>
-          </td>
-          <td><input class="r-reservemags" value="${parseInt(it.reserveMags) || 0}" type="number" min="0" title="Reservemagazine"></td>
-          <td><input class="r-acost"  value="${this._esc(it.ammoCost)}"   placeholder="${App._currency()}"></td>
-          <td><input class="r-tl"     value="${this._esc(it.tl)}"         type="number" min="0" max="20"></td>
-          <td><input class="r-weight" value="${this._esc(it.weight)}"     type="number" step="0.1"></td>
-          <td><input class="r-traits" value="${this._esc(it.traits || '')}" placeholder="Auto 3, Bulky …"></td>
-          <td><button class="btn-info   eq-traits" data-eqtype="ranged" data-idx="${i}">Details</button></td>
-          <td><button class="btn-danger eq-rm"     data-eqtype="ranged" data-idx="${i}">✕</button></td>
-        </tr>`;
+    items.forEach(it => {
+      if (this._tableEdit()) {
+        rows += this._editRow('ranged', it);
       } else {
         rows += `<tr${it.equipped ? ' class="item-equipped"' : ''}>
-          <td class="eq-chk" data-fv="${it.equipped ? '0' : '1'}" data-fl="${it.equipped ? 'Aktiv' : 'Nicht aktiv'}"><button class="equip-toggle${it.equipped ? ' on' : ''}" data-eqtype="ranged" data-idx="${i}">${it.equipped ? '●' : '○'}</button></td>
-          <td class="eq-nm">${this._esc(it.name || '–')}</td>
+          <td class="eq-chk" data-fv="${it.equipped ? '0' : '1'}" data-fl="${it.equipped ? 'Aktiv' : 'Nicht aktiv'}"><button class="equip-toggle${it.equipped ? ' on' : ''}" data-id="${this._esc(it.id)}">${it.equipped ? '●' : '○'}</button></td>
+          <td class="eq-nm">${this._nameCell(it)}</td>
           <td class="weapon-mod-val">${this._weaponMod(it, character)}</td>
           <td>${this._esc(it.damage || '–')}</td>
           <td>${this._esc(it.damageType || '–')}</td>
@@ -209,9 +293,9 @@ const EquipmentPage = {
           <td>${this._esc(it.magazine || '–')}</td>
           <td class="ammo-cell">
             <div class="ammo-ctrl">
-              <button class="ammo-btn ammo-m" data-idx="${i}">−</button>
+              <button class="ammo-btn ammo-m" data-id="${this._esc(it.id)}">−</button>
               <span class="ammo-disp">${parseInt(it.ammo) || 0}</span>
-              <button class="ammo-btn ammo-p" data-idx="${i}">+</button>
+              <button class="ammo-btn ammo-p" data-id="${this._esc(it.id)}">+</button>
             </div>
           </td>
           <td>${parseInt(it.reserveMags) || 0}</td>
@@ -219,20 +303,20 @@ const EquipmentPage = {
           <td>${this._esc(it.tl || '–')}</td>
           <td>${it.weight ? it.weight + ' kg' : '–'}</td>
           <td class="eq-traits-cell">${this._esc(it.traits || '–')}</td>
-          <td><button class="btn-info eq-traits" data-eqtype="ranged" data-idx="${i}">Details</button></td>
+          <td><button class="btn-info eq-traits" data-id="${this._esc(it.id)}">Details</button></td>
         </tr>`;
       }
     });
     if (!items.length) {
-      rows = `<tr><td colspan="${App.editMode ? 15 : 14}" class="eq-empty">Keine Fernkampfwaffen eingetragen.</td></tr>`;
+      rows = `<tr><td colspan="${this._tableEdit() ? 15 : 14}" class="eq-empty">Keine Fernkampfwaffen eingetragen.</td></tr>`;
     }
     return this._wrap(`<table class="equip-table">
       <thead><tr>
-        <th class="eq-chk" data-f="list" data-fsort="text">Aktiv</th><th data-f="text" data-fsort="text">Name</th><th data-f="list" data-fkey="mod" data-fsort="num">${App.editMode ? 'Attribut / Skill' : 'Mod'}</th>
+        <th class="eq-chk" data-f="list" data-fsort="text">Aktiv</th><th data-f="text" data-fsort="text">Name</th><th data-f="list" data-fkey="mod" data-fsort="num">${this._tableEdit() ? 'Attribut / Skill' : 'Mod'}</th>
         <th data-f="list" data-fsort="text">Schaden</th><th data-f="list" data-fsort="text">Art</th>
         <th data-f="list" data-fsort="text">Reichweite</th><th data-f="list" data-fsort="num">Mag</th><th data-f="list" data-fsort="num">Munition</th><th title="Reservemagazine" data-f="list" data-fsort="num">Reserve</th>
         <th data-f="text" data-fsort="num">Preis/Mag</th><th data-f="list" data-fsort="num">TL</th><th data-f="text" data-fsort="num">Kg</th><th data-f="text" data-fsort="text">Traits</th><th>Merkmale</th>
-        ${App.editMode ? '<th></th>' : ''}
+        ${this._tableEdit() ? '<th></th>' : ''}
       </tr></thead>
       <tbody id="rangedBody">${rows}</tbody>
     </table>`, 'addRangedBtn');
@@ -244,25 +328,13 @@ const EquipmentPage = {
     const totalProt  = active.reduce((s, a) => s + (parseInt(a.protection) || 0), 0);
 
     let rows = '';
-    items.forEach((it, i) => {
-      if (App.editMode) {
-        rows += `<tr>
-          <td class="eq-chk"><input type="checkbox" class="eq-equipped" ${it.equipped ? 'checked' : ''}></td>
-          <td><input class="a-name"   value="${this._esc(it.name)}"></td>
-          <td><input class="a-prot"   value="${this._esc(it.protection)}" type="number" min="0"></td>
-          <td><input class="a-tl"     value="${this._esc(it.tl)}"         type="number" min="0" max="20"></td>
-          <td><input class="a-rad"    value="${this._esc(it.rad)}"        type="number" min="0"></td>
-          <td><input class="a-weight" value="${this._esc(it.weight)}"     type="number" step="0.1"></td>
-          <td>${this._skillSel('a-skill', it.requiredSkill)}</td>
-          <td class="eq-chk"><input type="checkbox" class="a-sealed"    ${it.sealed    ? 'checked' : ''}></td>
-          <td class="eq-chk"><input type="checkbox" class="a-layerable" ${it.layerable ? 'checked' : ''}></td>
-          <td><button class="btn-info   eq-traits" data-eqtype="armor" data-idx="${i}">Details</button></td>
-          <td><button class="btn-danger eq-rm"     data-eqtype="armor" data-idx="${i}">✕</button></td>
-        </tr>`;
+    items.forEach(it => {
+      if (this._tableEdit()) {
+        rows += this._editRow('armor', it);
       } else {
         rows += `<tr${it.equipped ? ' class="armor-active item-equipped"' : ''}>
-          <td class="eq-chk" data-fv="${it.equipped ? '0' : '1'}" data-fl="${it.equipped ? 'Aktiv' : 'Nicht aktiv'}"><button class="equip-toggle${it.equipped ? ' on' : ''}" data-eqtype="armor" data-idx="${i}">${it.equipped ? '●' : '○'}</button></td>
-          <td class="eq-nm">${this._esc(it.name || '–')}</td>
+          <td class="eq-chk" data-fv="${it.equipped ? '0' : '1'}" data-fl="${it.equipped ? 'Aktiv' : 'Nicht aktiv'}"><button class="equip-toggle${it.equipped ? ' on' : ''}" data-id="${this._esc(it.id)}">${it.equipped ? '●' : '○'}</button></td>
+          <td class="eq-nm">${this._nameCell(it)}</td>
           <td>${this._esc(it.protection || '–')}</td>
           <td>${this._esc(it.tl || '–')}</td>
           <td>${it.rad || '–'}</td>
@@ -270,18 +342,18 @@ const EquipmentPage = {
           <td>${this._esc(it.requiredSkill || '–')}</td>
           <td data-fv="${it.sealed ? 'ja' : 'nein'}" data-fl="${it.sealed ? 'Ja' : 'Nein'}">${it.sealed ? '✓' : '–'}</td>
           <td data-fv="${it.layerable ? 'ja' : 'nein'}" data-fl="${it.layerable ? 'Ja' : 'Nein'}">${it.layerable ? '✓' : '–'}</td>
-          <td><button class="btn-info eq-traits" data-eqtype="armor" data-idx="${i}">Details</button></td>
+          <td><button class="btn-info eq-traits" data-id="${this._esc(it.id)}">Details</button></td>
         </tr>`;
       }
     });
 
     if (!items.length) {
-      rows = `<tr><td colspan="${App.editMode ? 11 : 10}" class="eq-empty">Keine Rüstung eingetragen.</td></tr>`;
+      rows = `<tr><td colspan="${this._tableEdit() ? 11 : 10}" class="eq-empty">Keine Rüstung eingetragen.</td></tr>`;
     }
 
     const totalRow = active.length ? `
       <tr class="armor-total">
-        <td colspan="${App.editMode ? 11 : 10}">
+        <td colspan="${this._tableEdit() ? 11 : 10}">
           <strong>Schutzwert gesamt: ${totalProt}</strong>
           <span class="armor-total-names">${active.map(a => this._esc(a.name)).join(' + ')}</span>
         </td>
@@ -291,7 +363,7 @@ const EquipmentPage = {
       <thead><tr>
         <th class="eq-chk" data-f="list" data-fsort="text">Aktiv</th><th data-f="text" data-fsort="text">Name</th><th data-f="list" data-fsort="num">Schutz</th><th data-f="list" data-fsort="num">TL</th><th data-f="list" data-fsort="num">Rad</th><th data-f="text" data-fsort="num">Kg</th>
         <th data-f="list" data-fsort="text">Skill</th><th data-f="list" data-fsort="text">Sealed</th><th data-f="list" data-fsort="text">Stapelbar</th><th>Merkmale</th>
-        ${App.editMode ? '<th></th>' : ''}
+        ${this._tableEdit() ? '<th></th>' : ''}
       </tr></thead>
       <tbody id="armorBody">${rows}${totalRow}</tbody>
     </table>`, 'addArmorBtn');
@@ -300,35 +372,30 @@ const EquipmentPage = {
   // ─── TAB: SONSTIGES ─────────────────────────────────────────────────────
   _miscTab(items) {
     let rows = '';
-    items.forEach((it, i) => {
-      if (App.editMode) {
-        rows += `<tr>
-          <td><input class="mi-name" value="${this._esc(it.name)}"></td>
-          <td><input class="mi-qty"  value="${this._esc(it.quantity || 1)}" type="number" min="0"></td>
-          <td><input class="mi-tl"   value="${this._esc(it.tl)}"            type="number" min="0" max="20"></td>
-          <td><input class="mi-wt"   value="${this._esc(it.weight)}"        type="number" step="0.1"></td>
-          <td><input class="mi-desc" value="${this._esc(it.description)}"></td>
-          <td><button class="btn-info   eq-traits" data-eqtype="misc" data-idx="${i}">Details</button></td>
-          <td><button class="btn-danger eq-rm"     data-eqtype="misc" data-idx="${i}">✕</button></td>
-        </tr>`;
+    items.forEach(it => {
+      if (this._tableEdit()) {
+        rows += this._editRow('misc', it);
       } else {
         rows += `<tr>
-          <td class="eq-nm">${this._esc(it.name || '–')}</td>
-          <td>${this._esc(it.quantity || 1)}</td>
+          <td class="eq-nm">${this._nameCell(it)}</td>
+          <td class="ammo-cell" data-fv="${this._qty(it)}">${this._formMode() ? `<div class="ammo-ctrl">
+            <button class="qty-btn ammo-btn" data-id="${this._esc(it.id)}" data-delta="-1" aria-label="Menge verringern">−</button>
+            <span class="ammo-disp">${this._qty(it)}</span>
+            <button class="qty-btn ammo-btn" data-id="${this._esc(it.id)}" data-delta="1" aria-label="Menge erhöhen">+</button></div>` : this._qty(it)}</td>
           <td>${this._esc(it.tl || '–')}</td>
           <td>${it.weight ? it.weight + ' kg' : '–'}</td>
           <td>${this._esc(it.description || '–')}</td>
-          <td><button class="btn-info eq-traits" data-eqtype="misc" data-idx="${i}">Details</button></td>
+          <td><button class="btn-info eq-traits" data-id="${this._esc(it.id)}">Details</button></td>
         </tr>`;
       }
     });
     if (!items.length) {
-      rows = `<tr><td colspan="${App.editMode ? 7 : 6}" class="eq-empty">Keine sonstigen Gegenstände eingetragen.</td></tr>`;
+      rows = `<tr><td colspan="${this._tableEdit() ? 7 : 6}" class="eq-empty">Keine sonstigen Gegenstände eingetragen.</td></tr>`;
     }
     return this._wrap(`<table class="equip-table">
       <thead><tr>
         <th data-f="text" data-fsort="text">Name</th><th data-f="list" data-fsort="num">Menge</th><th data-f="list" data-fsort="num">TL</th><th data-f="text" data-fsort="num">Kg</th><th data-f="text" data-fsort="text">Beschreibung</th><th>Merkmale</th>
-        ${App.editMode ? '<th></th>' : ''}
+        ${this._tableEdit() ? '<th></th>' : ''}
       </tr></thead>
       <tbody id="miscBody">${rows}</tbody>
     </table>`, 'addMiscBtn');
@@ -357,7 +424,7 @@ const EquipmentPage = {
       .filter(item => !survivingIds.has(item.id))
       .map(item => ({ ...item, _deleted: true, deletedAt: now, updatedAt: now }));
 
-    const others = this._others(character, tab);
+    const others = this._others(character, tab).filter(e => !survivingIds.has(e.id));
     character.equipment = [...others, ...updated, ...tombstoned];
   },
 
@@ -374,113 +441,88 @@ const EquipmentPage = {
     return { ...item, updatedAt: changed ? new Date().toISOString() : existing.updatedAt };
   },
 
-  _readMelee(existing) {
-    const body = document.getElementById('meleeBody');
-    if (!body || !App.editMode) return null;
-    return Array.from(body.querySelectorAll('tr')).flatMap((tr, i) => {
-      const name = tr.querySelector('.m-name')?.value?.trim();
+  // Zuordnung Zeile → Gegenstand über die id an der Zeile, nicht über die
+  // Position: nach dem Löschen einer Zeile würden sonst alle folgenden
+  // Gegenstände id, Bild und Notiz des jeweils vorherigen erben.
+  _readRows(type, existing, nameSel, read) {
+    const body = document.getElementById(type + 'Body');
+    if (!body || !this._tableEdit()) return null;
+    // Mit Tombstones: ein kurz geleerter Name (Autosave dazwischen) darf beim
+    // erneuten Eintippen nicht Bild und Notiz verlieren.
+    const byId = new Map([...(window.currentCharacter?.equipment || []), ...existing].map(e => [String(e.id), e]));
+    return Array.from(body.querySelectorAll('tr')).flatMap(tr => {
+      const name = tr.querySelector(nameSel)?.value?.trim();
       if (!name) return [];
+      // Neue Zeilen behalten ihre id auch über weitere Autosaves hinweg
+      if (!tr.dataset.id) tr.dataset.id = this._newId(type);
+      const old  = byId.get(tr.dataset.id);
+      const val  = sel => tr.querySelector(sel)?.value || '';
+      const on   = sel => tr.querySelector(sel)?.checked || false;
       const item = {
-        type: 'melee',
-        id:         existing[i]?.id || ('mel' + Date.now() + i),
-        createdAt:  existing[i]?.createdAt || new Date().toISOString(),
-        _deleted:   false,
-        deletedAt:  null,
-        equipped:   tr.querySelector('.eq-equipped')?.checked || false,
+        type,
+        id:        old?.id || tr.dataset.id,
+        createdAt: old?.createdAt || new Date().toISOString(),
+        _deleted:  false,
+        deletedAt: null,
+        ...(type === 'misc' ? {} : { equipped: on('.eq-equipped') }),
         name,
-        attribute:  tr.querySelector('.m-attr')?.value   || '',
-        skill:      tr.querySelector('.m-skill')?.value  || '',
-        damage:     tr.querySelector('.m-dmg')?.value    || '',
-        damageType: tr.querySelector('.m-dtype')?.value  || '',
-        tl:         tr.querySelector('.m-tl')?.value     || '',
-        weight:     tr.querySelector('.m-weight')?.value || '',
-        traits:  tr.querySelector('.m-traits')?.value?.trim() || '',
-        details: existing[i]?.details ?? (typeof existing[i]?.traits === 'object' ? existing[i].traits : {}),
+        ...read(val, on),
+        details: old?.details ?? (typeof old?.traits === 'object' ? old.traits : {}),
       };
-      return [this._stampUpdatedAt(item, existing[i])];
+      return [this._stampUpdatedAt(item, old?._deleted ? null : old)];
     });
+  },
+
+  _newId(type) { return `${type}-${Date.now()}-${Math.floor(Math.random() * 1e6)}`; },
+
+  _readMelee(existing) {
+    return this._readRows('melee', existing, '.m-name', val => ({
+      attribute:  val('.m-attr'),
+      skill:      val('.m-skill'),
+      damage:     val('.m-dmg'),
+      damageType: val('.m-dtype'),
+      tl:         val('.m-tl'),
+      weight:     val('.m-weight'),
+      traits:     val('.m-traits').trim(),
+    }));
   },
 
   _readRanged(existing) {
-    const body = document.getElementById('rangedBody');
-    if (!body || !App.editMode) return null;
-    return Array.from(body.querySelectorAll('tr')).flatMap((tr, i) => {
-      const name = tr.querySelector('.r-name')?.value?.trim();
-      if (!name) return [];
-      const item = {
-        type: 'ranged',
-        id:         existing[i]?.id || ('rng' + Date.now() + i),
-        createdAt:  existing[i]?.createdAt || new Date().toISOString(),
-        _deleted:   false,
-        deletedAt:  null,
-        equipped:   tr.querySelector('.eq-equipped')?.checked || false,
-        name,
-        attribute:  tr.querySelector('.r-attr')?.value   || '',
-        skill:      tr.querySelector('.r-skill')?.value  || '',
-        damage:     tr.querySelector('.r-dmg')?.value    || '',
-        damageType: tr.querySelector('.r-dtype')?.value  || '',
-        range:      tr.querySelector('.r-range')?.value  || '',
-        magazine:   tr.querySelector('.r-mag')?.value    || '',
-        ammo:       parseInt(tr.querySelector('.r-ammo, .ammo-inp')?.value) || 0,
-        reserveMags: parseInt(tr.querySelector('.r-reservemags')?.value) || 0,
-        ammoCost:   tr.querySelector('.r-acost')?.value  || '',
-        tl:         tr.querySelector('.r-tl')?.value     || '',
-        weight:     tr.querySelector('.r-weight')?.value || '',
-        traits:  tr.querySelector('.r-traits')?.value?.trim() || '',
-        details: existing[i]?.details ?? (typeof existing[i]?.traits === 'object' ? existing[i].traits : {}),
-      };
-      return [this._stampUpdatedAt(item, existing[i])];
-    });
+    return this._readRows('ranged', existing, '.r-name', val => ({
+      attribute:   val('.r-attr'),
+      skill:       val('.r-skill'),
+      damage:      val('.r-dmg'),
+      damageType:  val('.r-dtype'),
+      range:       val('.r-range'),
+      magazine:    val('.r-mag'),
+      ammo:        parseInt(val('.r-ammo')) || 0,
+      reserveMags: parseInt(val('.r-reservemags')) || 0,
+      ammoCost:    val('.r-acost'),
+      tl:          val('.r-tl'),
+      weight:      val('.r-weight'),
+      traits:      val('.r-traits').trim(),
+    }));
   },
 
   _readArmor(existing) {
-    const body = document.getElementById('armorBody');
-    if (!body || !App.editMode) return null;
-    return Array.from(body.querySelectorAll('tr:not(.armor-total)')).flatMap((tr, i) => {
-      const name = tr.querySelector('.a-name')?.value?.trim();
-      if (!name) return [];
-      const item = {
-        type: 'armor',
-        id:            existing[i]?.id || ('arm' + Date.now() + i),
-        createdAt:     existing[i]?.createdAt || new Date().toISOString(),
-        _deleted:   false,
-        deletedAt:  null,
-        equipped:      tr.querySelector('.eq-equipped')?.checked  || false,
-        name,
-        protection:    tr.querySelector('.a-prot')?.value   || '',
-        tl:            tr.querySelector('.a-tl')?.value     || '',
-        rad:           tr.querySelector('.a-rad')?.value    || '',
-        weight:        tr.querySelector('.a-weight')?.value || '',
-        requiredSkill: tr.querySelector('.a-skill')?.value  || '',
-        sealed:        tr.querySelector('.a-sealed')?.checked    || false,
-        layerable:     tr.querySelector('.a-layerable')?.checked || false,
-        details: existing[i]?.details ?? (typeof existing[i]?.traits === 'object' ? existing[i].traits : {}),
-      };
-      return [this._stampUpdatedAt(item, existing[i])];
-    });
+    return this._readRows('armor', existing, '.a-name', (val, on) => ({
+      protection:    val('.a-prot'),
+      tl:            val('.a-tl'),
+      rad:           val('.a-rad'),
+      weight:        val('.a-weight'),
+      requiredSkill: val('.a-skill'),
+      sealed:        on('.a-sealed'),
+      layerable:     on('.a-layerable'),
+    }));
   },
 
   _readMisc(existing) {
-    const body = document.getElementById('miscBody');
-    if (!body || !App.editMode) return null;
-    return Array.from(body.querySelectorAll('tr')).flatMap((tr, i) => {
-      const name = tr.querySelector('.mi-name')?.value?.trim();
-      if (!name) return [];
-      const item = {
-        type: 'misc',
-        id:          existing[i]?.id || ('misc' + Date.now() + i),
-        createdAt:   existing[i]?.createdAt || new Date().toISOString(),
-        _deleted:   false,
-        deletedAt:  null,
-        name,
-        quantity:    parseInt(tr.querySelector('.mi-qty')?.value)  || 1,
-        tl:          tr.querySelector('.mi-tl')?.value             || '',
-        weight:      tr.querySelector('.mi-wt')?.value             || '',
-        description: tr.querySelector('.mi-desc')?.value           || '',
-        details: existing[i]?.details ?? (typeof existing[i]?.traits === 'object' ? existing[i].traits : {}),
-      };
-      return [this._stampUpdatedAt(item, existing[i])];
-    });
+    return this._readRows('misc', existing, '.mi-name', val => ({
+      quantity:    this._qty({ quantity: val('.mi-qty') }),
+      tl:          val('.mi-tl'),
+      weight:      val('.mi-wt'),
+      description: val('.mi-desc'),
+    }));
   },
 
   // ─── LISTENERS ──────────────────────────────────────────────────────────
@@ -499,7 +541,7 @@ const EquipmentPage = {
 
     // Spaltenfilter/-sortierung nur im Lesemodus: im Edit-Modus ordnet save()
     // die Zeilen über ihre Position den gespeicherten Einträgen zu.
-    if (!App.editMode) {
+    if (!this._tableEdit()) {
       TableFilter.attach(document.querySelector('.equip-scroll .equip-table'), { id: 'equip-' + this._activeTab });
     }
 
@@ -514,50 +556,48 @@ const EquipmentPage = {
       const rm = e.target.closest('.eq-rm');
       if (rm) { rm.closest('tr').remove(); return; }
       const tr = e.target.closest('.eq-traits');
-      if (tr) this._showTraits(tr.dataset.eqtype, parseInt(tr.dataset.idx));
+      if (tr) this._openTraits(tr);
+      const open = e.target.closest('.eq-open');
+      if (open) this._showForm(this._byId(open.dataset.id));
+      const qty = e.target.closest('.qty-btn');
+      if (qty) {
+        const item = this._byId(qty.dataset.id);
+        if (!item) return;
+        this._change(() => {
+          item.quantity  = Math.max(0, this._qty(item) + parseInt(qty.dataset.delta));
+          item.updatedAt = new Date().toISOString();
+        });
+        qty.parentElement.querySelector('.ammo-disp').textContent = item.quantity;
+      }
     });
 
     // Ammo buttons
-    document.querySelectorAll('.ammo-btn').forEach(btn => this._bindAmmoBtn(btn));
+    document.querySelectorAll('.ammo-btn:not(.qty-btn)').forEach(btn => this._bindAmmoBtn(btn));
 
     // Ausgerüstet-Toggle (view mode)
     document.querySelectorAll('.equip-toggle').forEach(btn => {
       btn.addEventListener('click', () => {
-        const idx   = parseInt(btn.dataset.idx);
-        const type  = btn.dataset.eqtype;
-        const data  = this._d(window.currentCharacter);
-        const items = data[type];
-        const item  = items[idx];
+        const item = this._byId(btn.dataset.id);
         if (!item) return;
-        const wasOn = !!item.equipped;
-        const now   = new Date().toISOString();
-        const bump  = it => { it.updatedAt = now; };
-
-        if (type === 'armor') {
-          if (!wasOn) {
-            if (!item.layerable) {
-              items.forEach((a, j) => { if (j !== idx && !a.layerable && a.equipped) { a.equipped = false; bump(a); } });
-            }
-            item.equipped = true;
-          } else {
-            item.equipped = false;
-          }
-        } else {
-          // Waffen: exklusiv
-          items.forEach(it => { if (it.equipped) { it.equipped = false; bump(it); } });
-          if (!wasOn) item.equipped = true;
-        }
-        bump(item);
-
-        const others = this._others(window.currentCharacter, type);
-        window.currentCharacter.equipment = [...others, ...items];
-        Storage.saveCharacter(window.currentCharacter);
+        this._change(c => this._setEquipped(c, item, !item.equipped));
         App.renderCurrentPage();
       });
     });
 
     // Ausgerüstet-Checkbox (edit mode) – exklusiv
     document.querySelectorAll('.eq-equipped').forEach(cb => this._bindEquippedCb(cb));
+
+    // Schmale Geräte: aktiven Reiter in der scrollbaren Leiste ins Bild holen
+    const active = document.querySelector('.equip-subtab.active');
+    if (active) active.parentElement.scrollLeft = active.offsetLeft - 40;
+
+    const search = document.getElementById('equipSearch');
+    search?.addEventListener('input', () => { this._query = search.value; this._renderResults(); });
+    document.getElementById('equipResults')?.addEventListener('click', e => {
+      const hit = e.target.closest('[data-id]');
+      if (hit) this._showTraits(hit.dataset.id);
+    });
+    if (this._query) this._renderResults();
 
     if (this._activeTab === 'finances') FinancesPage.attachListeners();
   },
@@ -574,17 +614,13 @@ const EquipmentPage = {
       // View mode: span + persist
       const disp = tr?.querySelector('.ammo-disp');
       if (disp) {
-        const idx = parseInt(btn.dataset.idx);
-        const val = Math.max(0, (parseInt(disp.textContent) || 0) + delta);
-        disp.textContent = val;
-        const data = this._d(window.currentCharacter);
-        if (data.ranged[idx]) {
-          data.ranged[idx].ammo = val;
-          data.ranged[idx].updatedAt = new Date().toISOString();
-          const others = this._others(window.currentCharacter, 'ranged');
-          window.currentCharacter.equipment = [...others, ...data.ranged];
-          Storage.saveCharacter(window.currentCharacter);
-        }
+        const item = this._byId(btn.dataset.id);
+        if (!item) return;
+        this._change(() => {
+          item.ammo      = Math.max(0, (parseInt(item.ammo) || 0) + delta);
+          item.updatedAt = new Date().toISOString();
+        });
+        disp.textContent = item.ammo;
       }
     });
   },
@@ -614,91 +650,32 @@ const EquipmentPage = {
   },
 
   _addRow(type) {
+    if (this._formMode()) { this._showForm(null, type); return; }
     const ids = { melee: 'meleeBody', ranged: 'rangedBody', armor: 'armorBody', misc: 'miscBody' };
     const body = document.getElementById(ids[type]);
     if (!body) return;
     body.querySelector('.eq-empty')?.closest('tr')?.remove();
 
-    let row = '';
-    if (type === 'melee') {
-      row = `<tr>
-        <td class="eq-chk"><input type="checkbox" class="eq-equipped"></td>
-        <td><input class="m-name" placeholder="Name"></td>
-        <td class="weapon-mod-edit">
-          ${this._attrSel('m-attr', '')}
-          ${this._skillSel('m-skill', '')}
-        </td>
-        <td><input class="m-dmg" placeholder="2D6"></td>
-        <td><input class="m-dtype"  placeholder="B/P/S"></td>
-        <td><input class="m-tl"     type="number" min="0" max="20"></td>
-        <td><input class="m-weight" type="number" step="0.1"></td>
-        <td><input class="m-traits" placeholder="Auto 3, Bulky …"></td>
-        <td><button class="btn-info   eq-traits" data-eqtype="melee">Details</button></td>
-        <td><button class="btn-danger eq-rm">✕</button></td>
-      </tr>`;
-    } else if (type === 'ranged') {
-      row = `<tr>
-        <td class="eq-chk"><input type="checkbox" class="eq-equipped"></td>
-        <td><input class="r-name" placeholder="Name"></td>
-        <td class="weapon-mod-edit">
-          ${this._attrSel('r-attr', '')}
-          ${this._skillSel('r-skill', '')}
-        </td>
-        <td><input class="r-dmg" placeholder="3D6"></td>
-        <td><input class="r-dtype"  placeholder="P"></td>
-        <td><input class="r-range"  placeholder="50/200"></td>
-        <td><input class="r-mag"    type="number" min="0"></td>
-        <td class="ammo-cell"><div class="ammo-ctrl">
-          <button class="ammo-btn ammo-m">−</button>
-          <input  class="r-ammo ammo-inp" value="0" type="number" min="0">
-          <button class="ammo-btn ammo-p">+</button>
-        </div></td>
-        <td><input class="r-acost"  placeholder="${App._currency()}"></td>
-        <td><input class="r-tl"     type="number" min="0" max="20"></td>
-        <td><input class="r-weight" type="number" step="0.1"></td>
-        <td><input class="r-traits" placeholder="Auto 3, Bulky …"></td>
-        <td><button class="btn-info   eq-traits" data-eqtype="ranged">Details</button></td>
-        <td><button class="btn-danger eq-rm">✕</button></td>
-      </tr>`;
-    } else if (type === 'armor') {
-      row = `<tr>
-        <td class="eq-chk"><input type="checkbox" class="eq-equipped"></td>
-        <td><input class="a-name"   placeholder="Name"></td>
-        <td><input class="a-prot"   type="number" min="0"></td>
-        <td><input class="a-tl"     type="number" min="0" max="20"></td>
-        <td><input class="a-rad"    type="number" min="0"></td>
-        <td><input class="a-weight" type="number" step="0.1"></td>
-        <td>${this._skillSel('a-skill', '')}</td>
-        <td class="eq-chk"><input type="checkbox" class="a-sealed"></td>
-        <td class="eq-chk"><input type="checkbox" class="a-layerable"></td>
-        <td class="eq-chk"><input type="checkbox" class="a-equipped"></td>
-        <td><button class="btn-info   eq-traits" data-eqtype="armor">Details</button></td>
-        <td><button class="btn-danger eq-rm">✕</button></td>
-      </tr>`;
-    } else {
-      row = `<tr>
-        <td><input class="mi-name" placeholder="Name"></td>
-        <td><input class="mi-qty"  type="number" value="1" min="0"></td>
-        <td><input class="mi-tl"   type="number" min="0" max="20"></td>
-        <td><input class="mi-wt"   type="number" step="0.1"></td>
-        <td><input class="mi-desc" placeholder="Beschreibung"></td>
-        <td><button class="btn-info   eq-traits" data-eqtype="misc">Details</button></td>
-        <td><button class="btn-danger eq-rm">✕</button></td>
-      </tr>`;
-    }
-
-    body.insertAdjacentHTML('beforeend', row);
+    body.insertAdjacentHTML('beforeend', this._editRow(type, {}));
     const newTr = body.lastElementChild;
     newTr.querySelectorAll('.ammo-btn').forEach(b => this._bindAmmoBtn(b));
-    newTr.querySelectorAll('.a-equipped').forEach(cb => this._bindEquippedCb(cb));
+    newTr.querySelectorAll('.eq-equipped').forEach(cb => this._bindEquippedCb(cb));
   },
 
   // ─── TRAITS MODAL ───────────────────────────────────────────────────────
-  _showTraits(type, idx) {
-    const data  = this._d(window.currentCharacter);
-    const lists = { melee: data.melee, ranged: data.ranged, armor: data.armor, misc: data.misc };
-    const items = lists[type] || [];
-    const item  = items[idx];
+  // Eine gerade angelegte Zeile ist noch kein Gegenstand: erst speichern
+  _openTraits(btn) {
+    const tr = btn.closest('tr');
+    if (this._tableEdit() && !this._byId(tr?.dataset.id)) {
+      const name = tr.querySelector('input:not([type="checkbox"])');
+      if (!name.value.trim()) { name.focus(); App.showStatus('Zuerst einen Namen eingeben', 'error'); return; }
+      App._doSave();
+    }
+    this._showTraits(btn.dataset.id || tr?.dataset.id);
+  },
+
+  _showTraits(id) {
+    const item = this._byId(id);
     if (!item) return;
     const traits = item.details || {};
 
@@ -707,12 +684,13 @@ const EquipmentPage = {
     modal.innerHTML = `
       <div class="traits-modal">
         <h3>${this._esc(item.name || 'Gegenstand')} – Details</h3>
-        ${App.editMode ? `<label class="traits-label">Bild</label>
+        ${this._formMode() ? this._valueList(item) : ''}
+        ${this._tableEdit() ? `<label class="traits-label">Bild</label>
           <input type="file" id="traitsImg" accept="image/*">` : ''}
         <div id="traitsImgPreview" class="traits-img-preview">
           ${(traits.imageFileId || traits.image) ? `<img src="${this._esc(traits.imageFileId ? FileSync.getUrl(traits.imageFileId) : traits.image)}">` : ''}
         </div>
-        ${App.editMode
+        ${this._tableEdit()
           ? `<label class="traits-label">Beschreibung / Merkmale</label>
              <textarea id="traitsDesc" class="traits-textarea">${this._esc(traits.description || '')}</textarea>
              <span class="md-hint">**fett** · *kursiv* · # Überschrift · | Tabelle |</span>
@@ -723,24 +701,27 @@ const EquipmentPage = {
           : `<div class="traits-desc-view md-content">${Md.render(traits.description || '') || '<p class="md-p" style="color:#999">Keine Beschreibung.</p>'}</div>`}
         <div class="traits-actions">
           <button id="traitsCancelBtn" class="btn-secondary">Schließen</button>
-          ${App.editMode ? '<button id="traitsSaveBtn" class="btn-primary">Speichern</button>' : ''}
+          ${this._tableEdit() ? '<button id="traitsSaveBtn" class="btn-primary">Speichern</button>' : ''}
+          ${this._formMode() ? '<button id="traitsEditBtn" class="btn-primary">Bearbeiten</button>' : ''}
         </div>
       </div>`;
     document.body.appendChild(modal);
 
     document.getElementById('traitsCancelBtn').addEventListener('click', () => modal.remove());
+    document.getElementById('traitsEditBtn')?.addEventListener('click', () => { modal.remove(); this._showForm(item); });
     modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
 
-    if (App.editMode) {
+    if (this._tableEdit()) {
       const charId = window.currentCharacter.id;
       const persist = () => {
         // Charakter seit dem Öffnen gewechselt (Upload läuft weiter, auch
         // wenn der Dialog zu ist) → nicht in einen fremden Charakter schreiben.
         if (window.currentCharacter?.id !== charId) return;
-        item.details = traits;
-        item.updatedAt = new Date().toISOString();
-        const others = this._others(window.currentCharacter, type);
-        window.currentCharacter.equipment = [...others, ...items];
+        // Frisch nachschlagen: ein Autosave kann das Objekt ersetzt haben
+        const target = this._byId(item.id);
+        if (!target) return;
+        target.details = traits;
+        target.updatedAt = new Date().toISOString();
         Storage.saveCharacter(window.currentCharacter);
       };
 
@@ -777,6 +758,175 @@ const EquipmentPage = {
         modal.remove();
       });
     }
+  },
+
+  // ─── FORMULAR + SUCHE (Manifest-Schlüssel equipmentForm) ─────────────────
+  _CATEGORY: { melee: 'Nahkampf', ranged: 'Fernkampf', armor: 'Rüstung', misc: 'Sonstiges' },
+
+  _typeOf(item) { return item.type === 'weapon' ? 'ranged' : item.type; },
+
+  // Felder je Art: [Schlüssel, Beschriftung, Eingabeart, Platzhalter]
+  _fields(type) {
+    const common = [['tl', 'TL', 'number'], ['weight', 'Gewicht (kg)', 'decimal']];
+    const weapon = [
+      ['attribute', 'Attribut', 'attribute'], ['skill', 'Skill', 'skill'],
+      ['damage', 'Schaden', 'text', '3D6'], ['damageType', 'Art', 'text', 'P'],
+    ];
+    return {
+      melee:  [...weapon, ...common, ['traits', 'Traits', 'wide', 'Heft 1, Bulky']],
+      ranged: [...weapon, ['range', 'Reichweite', 'text', '50/200'], ['magazine', 'Magazin', 'number'],
+        ['ammo', 'Munition', 'number'], ['reserveMags', 'Reservemagazine', 'number'],
+        ['ammoCost', `Preis je Magazin (${App._currency()})`, 'text'], ...common, ['traits', 'Traits', 'wide', 'Auto 3, AP 5']],
+      armor:  [['protection', 'Schutz', 'number'], ['rad', 'Rad', 'number'], ...common, ['requiredSkill', 'Skill', 'skill'],
+        ['sealed', 'Sealed', 'check'], ['layerable', 'Stapelbar', 'check']],
+      misc:   [['quantity', 'Menge', 'number'], ...common, ['description', 'Kurzbeschreibung', 'wide']],
+    }[type];
+  },
+
+  _fieldText(item, [key, , kind]) {
+    const v = key === 'quantity' ? this._qty(item) : item[key];
+    if (kind === 'check') return v ? 'Ja' : '';
+    if (kind === 'attribute') return App._characteristicLabels()[v] || '';
+    return v === undefined || v === null ? '' : String(v);
+  },
+
+  _valueList(item) {
+    const rows = this._fields(this._typeOf(item)).map(f => [f[1], this._fieldText(item, f)]).filter(r => r[1]);
+    return rows.length ? `<dl class="eq-values">${rows.map(r => `<div><dt>${this._esc(r[0])}</dt><dd>${this._esc(r[1])}</dd></div>`).join('')}</dl>` : '';
+  },
+
+  _fieldHtml(item, [key, label, kind, placeholder = '']) {
+    const v = key === 'quantity' ? String(this._qty(item)) : String(item[key] ?? '');
+    if (kind === 'check') return `<label class="eq-check"><input type="checkbox" name="${key}"${item[key] ? ' checked' : ''}>${label}</label>`;
+    let input;
+    if (kind === 'attribute')  input = this._attrSel('', v).replace('class=""', `name="${key}"`);
+    else if (kind === 'skill') input = this._skillSel('', v).replace('class=""', `name="${key}"`);
+    else {
+      const num = kind === 'number' ? 'type="number" inputmode="numeric" min="0"' : kind === 'decimal' ? 'type="number" inputmode="decimal" min="0" step="any"' : 'type="text"';
+      input = `<input ${num} name="${key}" value="${this._esc(v)}" placeholder="${placeholder}">`;
+    }
+    return `<label${kind === 'wide' ? ' class="eq-wide"' : ''}>${label}${input}</label>`;
+  },
+
+  // item = null legt einen neuen Gegenstand der Art type an
+  _showForm(item, type = item && this._typeOf(item)) {
+    if (!type) return;
+    const isNew  = !item;
+    const id     = item?.id || this._newId(type);
+    const charId = window.currentCharacter.id;
+    const source = item || {};
+    const details = { ...(source.details || {}) };
+    const img = details.imageFileId ? FileSync.getUrl(details.imageFileId) : details.image;
+
+    const modal = document.createElement('div');
+    modal.className = 'traits-modal-overlay';
+    modal.innerHTML = `<form class="traits-modal eq-form" novalidate>
+      <h3>${isNew ? `${this._CATEGORY[type]}: neuer Gegenstand` : this._esc(item.name || 'Gegenstand')}</h3>
+      <div class="eq-grid">
+        <label class="eq-wide">Name<input type="text" name="name" value="${this._esc(source.name)}"></label>
+        ${this._fields(type).map(f => this._fieldHtml(source, f)).join('')}
+        ${type === 'misc' ? '' : `<label class="eq-check"><input type="checkbox" name="equipped"${source.equipped ? ' checked' : ''}>Aktiv</label>`}
+        <label class="eq-wide">Beschreibung / Merkmale<textarea name="detailsText" rows="5">${this._esc(details.description || '')}</textarea>
+          <span class="md-hint">**fett** · *kursiv* · # Überschrift · | Tabelle |</span></label>
+        <label class="eq-wide">Bild<input type="file" class="eq-file" accept="image/*"></label>
+      </div>
+      <div class="traits-img-preview">${img ? `<img src="${this._esc(img)}" alt="">` : ''}</div>
+      <div class="traits-actions">
+        ${isNew ? '' : '<button type="button" class="btn-danger eq-form-del">Löschen</button>'}
+        <button type="button" class="btn-secondary eq-form-cancel">Abbrechen</button>
+        <button type="submit" class="btn-primary">Speichern</button>
+      </div></form>`;
+    document.body.appendChild(modal);
+
+    const form  = modal.querySelector('form');
+    const state = () => JSON.stringify([...form.elements].filter(e => e.name).map(e => e.type === 'checkbox' ? e.checked : e.value));
+    const before = state();
+    let uploaded = false; // neues Bild an einem noch nicht angelegten Gegenstand
+    const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); cancel(); } };
+    const close = () => { document.removeEventListener('keydown', onKey, true); modal.remove(); };
+    const cancel = () => {
+      if ((state() !== before || uploaded) && !confirm('Änderungen verwerfen?')) return;
+      close();
+    };
+    const sameChar = () => window.currentCharacter?.id === charId;
+
+    document.addEventListener('keydown', onKey, true);
+    modal.addEventListener('click', e => { if (e.target === modal) cancel(); });
+    modal.querySelector('.eq-form-cancel').addEventListener('click', cancel);
+    if (isNew) form.elements.name.focus();
+
+    FileSync.attachImageUpload({
+      input:   modal.querySelector('.eq-file'),
+      preview: modal.querySelector('.traits-img-preview'),
+      meta:    { ownerType: 'character', ownerId: charId, field: 'equipmentImage', refId: id },
+      lockEls: [modal.querySelector('[type="submit"]')],
+      onUploaded: fileId => {
+        details.image = null;
+        details.imageFileId = fileId;
+        if (isNew) { uploaded = true; return; }
+        // Sofort sichern, auch wenn der Dialog inzwischen zu ist
+        const target = sameChar() && this._byId(id);
+        if (!target) return;
+        target.details   = { ...(target.details || {}), image: null, imageFileId: fileId };
+        target.updatedAt = new Date().toISOString();
+        Storage.saveCharacter(window.currentCharacter);
+      },
+    });
+
+    modal.querySelector('.eq-form-del')?.addEventListener('click', () => {
+      if (!sameChar() || !confirm(`„${item.name}“ löschen?`)) return;
+      this._change(() => {
+        const target = this._byId(id);
+        const now    = new Date().toISOString();
+        if (target) Object.assign(target, { _deleted: true, deletedAt: now, updatedAt: now });
+      });
+      close();
+      App.renderCurrentPage();
+    });
+
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const name = form.elements.name.value.trim();
+      if (!name) { form.elements.name.focus(); App.showStatus('Zuerst einen Namen eingeben', 'error'); return; }
+      if (!sameChar()) { close(); return; }
+      const values = { name };
+      this._fields(type).forEach(([key, , kind]) => {
+        const el = form.elements[key];
+        values[key] = kind === 'check' ? el.checked : el.value.trim();
+      });
+      if (type === 'ranged') ['ammo', 'reserveMags'].forEach(k => { values[k] = parseInt(values[k]) || 0; });
+      if (type === 'misc') values.quantity = this._qty(values);
+      details.description = form.elements.detailsText.value;
+      this._change(c => {
+        let target = this._byId(id);
+        if (!target) {
+          target = { type, id, createdAt: new Date().toISOString(), _deleted: false, deletedAt: null };
+          c.equipment.push(target);
+        }
+        Object.assign(target, values, { details, updatedAt: new Date().toISOString() });
+        if (type !== 'misc') this._setEquipped(c, target, form.elements.equipped.checked);
+      });
+      close();
+      this._activeTab = type;
+      App.renderCurrentPage();
+    });
+  },
+
+  _renderResults() {
+    const box  = document.getElementById('equipResults');
+    const tabs = document.getElementById('equipTabs');
+    if (!box || !tabs) return;
+    const q = this._query.trim().toLowerCase();
+    box.hidden  = !q;
+    tabs.hidden = !!q;
+    if (!q) { box.innerHTML = ''; return; }
+    const hits = (window.currentCharacter?.equipment || []).filter(e => !e._deleted &&
+      [e.name, e.description, typeof e.traits === 'string' ? e.traits : '', e.details?.description].join(' ').toLowerCase().includes(q));
+    box.innerHTML = hits.length ? hits.map(e => {
+      const type = this._typeOf(e);
+      const info = [e.damage, e.protection && `Schutz ${e.protection}`, type === 'misc' && `Menge ${this._qty(e)}`, e.equipped && 'Aktiv'].filter(Boolean).join(', ');
+      return `<button class="eq-hit" data-id="${this._esc(e.id)}"><b>${this._esc(e.name || '–')}</b><span>${this._CATEGORY[type]}${info ? `, ${this._esc(info)}` : ''}</span></button>`;
+    }).join('') : '<p class="eq-empty">Nichts gefunden.</p>';
   },
 
   reset() {
