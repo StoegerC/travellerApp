@@ -1,4 +1,4 @@
-const CACHE = 'traveller-v3.65.0';
+const CACHE = 'traveller-v3.66.0';
 
 const ASSETS = [
   './',

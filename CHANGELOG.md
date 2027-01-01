@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.66.0] – 2027-01-01
+
 ### Geändert
 - **Listentabellen auf dem Smartphone als Karten** – bis 640 px Breite erscheint jeder
   Eintrag als Karte (oben Name und Status, darunter die Details) statt als seitlich
