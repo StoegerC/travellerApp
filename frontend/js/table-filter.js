@@ -15,6 +15,10 @@
  *       data-fl                   Anzeigetext der Auswahl (Standard: Zelltext)
  *       data-ft                   nur "tags": JSON [{ g: Gruppe, v: Wert, l: Text }]
  *
+ * Smartphone (≤ 640px): Die Zeilen werden per CSS zu Karten (Klassen tf-c-…,
+ * Rolle je Spalte siehe _ROLES), Filter und Sortierung stecken gesammelt in
+ * einem Fenster von unten (_openSheet).
+ *
  * Zeilen mit colspan (Leertext, Summenzeile) werden nie gefiltert oder
  * umsortiert. NICHT auf Tabellen anwenden, deren Zeilenreihenfolge beim
  * Speichern ausgelesen wird (Bearbeitungsmodus von Ausrüstung und Schiff).
@@ -24,6 +28,16 @@ const TableFilter = {
   _EMPTY:  '\u0001empty',
   _state:  {},   // id → { f: { key: string | string[] }, sort: { key, dir } | null }
   _closeMenu: null,
+  _reopenSheet: null, // Tabellen-id: Sheet nach seitengesteuertem Neu-Rendern wieder öffnen
+
+  // Rolle einer Spalte in der Karten-Ansicht (Standard: Detail mit Beschriftung)
+  _ROLES: {
+    Titel: 'title', Name: 'title', Bezeichnung: 'title',
+    Aktiv: 'lead',
+    Status: 'badge', camp: 'badge', 'Kartenverknüpfung': 'badge',
+    Sektor: 'plain', Detail: 'plain', 'Auftraggeber / Belohnung': 'plain',
+    Traits: 'plain', Beschreibung: 'plain',
+  },
 
   _esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, c =>
@@ -69,9 +83,26 @@ const TableFilter = {
     table.classList.add('tf-table');
     // Viele Spalten: Trichter unter den Titel, damit die Tabelle nicht breiter wird
     table.classList.toggle('tf-dense', cols.length > 8);
+    // Karten-Ansicht: Rolle, Beschriftung und Leer-Kennung an die Zellen
+    const colAt = new Map(cols.map(c => [c.idx, c]));
+    rows.forEach(tr => [...tr.cells].forEach((td, i) => {
+      const col  = colAt.get(i);
+      const role = col ? (this._ROLES[col.key] || 'meta') : 'action';
+      td.classList.add('tf-c-' + role);
+      if (role === 'meta') td.dataset.label = col.name;
+      td.classList.toggle('tf-c-blank', !this._text(td) && !td.querySelector('button, input'));
+    }));
+
     const bar = document.createElement('div');
     bar.className = 'tf-chips';
     table.parentElement.before(bar);
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'tf-sheet-btn';
+    openBtn.setAttribute('aria-haspopup', 'dialog');
+    const toolbar = document.querySelector('.page-content.active .tf-toolbar');
+    if (toolbar && toolbar.closest('.page-content') === table.closest('.page-content')) toolbar.prepend(openBtn);
+    else bar.before(openBtn);
     const empty = document.createElement('tr');
     empty.hidden = true;
     empty.innerHTML = `<td colspan="${table.tHead.rows[0].cells.length}" class="nt-empty">Keine Einträge für diesen Filter.</td>`;
@@ -131,6 +162,7 @@ const TableFilter = {
       return [].concat(f).map(v => opts.find(o => o.v === v)?.l || v).join(' + ');
     };
 
+    const ctx = { id, st, cols, rows, options, active, describe, shown: rows.length };
     const apply = () => {
       const filters = cols.map(c => [c, active(c)]);
       let shown = 0;
@@ -140,6 +172,9 @@ const TableFilter = {
       });
       empty.hidden = shown > 0;
       const on = filters.filter(([, f]) => f);
+      openBtn.innerHTML = `${Icons.svg('funnel', 'tf-hint-icon')} Filtern & Sortieren${on.length ? ` <span class="tf-sheet-count">${on.length}</span>` : ''}`;
+      openBtn.classList.toggle('is-active', on.length > 0);
+      ctx.shown = shown;
       filters.forEach(([c, f]) => c.btn.classList.toggle('is-active', !!f));
       bar.hidden = !on.length;
       bar.innerHTML = on.length ? `<span class="tf-label">Filter</span>` +
@@ -214,16 +249,21 @@ const TableFilter = {
       apply();
     });
 
+    ctx.apply = apply;
+    openBtn.addEventListener('click', () => this._openSheet(ctx));
+
     if (cols.some(c => c.sort)) sortRows();
     apply();
+    if (this._reopenSheet === id) {
+      this._reopenSheet = null;
+      this._openSheet(ctx);
+    }
   },
 
-  // ── Auswahlmenü ───────────────────────────────────────────────────────────
-  _openMenu(col, st, opts, rows, onChange) {
-    const wasOpen = document.querySelector('.nt-filter-menu')?.dataset.filter === col.key;
-    this.close();
-    if (wasOpen) return; // zweiter Tipp auf denselben Trichter schließt nur
-
+  // ── Filterinhalt (gemeinsam für Auswahlmenü und Smartphone-Sheet) ─────────
+  // wire(root, onChange, onDone) verdrahtet das eingesetzte html und liefert
+  // das Textfeld (falls vorhanden). onDone: Auswahl ist abgeschlossen.
+  _filterBody(col, st, opts, rows) {
     const get   = () => st.f[col.key] || '';
     const isOn  = v => col.type === 'tags' ? get().includes(v) : get() === v;
     const optBtn = o => `<button type="button" class="nt-filter-opt" data-v="${this._esc(o.v)}">
@@ -249,23 +289,146 @@ const TableFilter = {
       body = opts.map(optBtn).join('');
     }
 
+    const all  = optBtn({ v: '', l: '' });
+    const html = col.type === 'text' ? body + all : all + body;
+
+    const wire = (root, onChange, onDone) => {
+      const refresh = () => root.querySelectorAll('.nt-filter-opt').forEach(b => {
+        const v  = b.dataset.v;
+        const on = v ? isOn(v) : !get().length;
+        b.classList.toggle('is-selected', on);
+        b.setAttribute('aria-pressed', on);
+        b.querySelector('.nt-filter-check').textContent = on ? '✓' : '';
+        if (!v) b.querySelector('.nt-filter-opt-label').textContent = on ? 'Alle anzeigen' : 'Filter entfernen';
+      });
+      const input = root.querySelector('.nt-filter-input');
+      const set = v => { st.f[col.key] = v; refresh(); onChange(); };
+      root.addEventListener('click', e => {
+        const b = e.target.closest('.nt-filter-opt');
+        if (!b) return;
+        const v = b.dataset.v;
+        if (col.type === 'tags' && v) { // Mehrfachauswahl: bleibt offen
+          const cur = [].concat(get() || []);
+          set(cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v]);
+          return;
+        }
+        if (input) input.value = '';
+        set(v);
+        onDone();
+      });
+      input?.addEventListener('input', () => set(input.value.trim()));
+      input?.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); onDone(); }
+      });
+      refresh();
+      return input;
+    };
+    return { html, wire };
+  },
+
+  // ── Smartphone: alle Filter + Sortierung in einem Fenster von unten ───────
+  _openSheet(ctx) {
+    this.close();
+    const { st, cols } = ctx;
+    const overlay = document.createElement('div');
+    overlay.className = 'tf-sheet-overlay';
+    overlay.innerHTML = `<div class="tf-sheet" role="dialog" aria-modal="true" aria-label="Filtern und Sortieren">
+      <div class="tf-sheet-head"><strong>Filtern & Sortieren</strong>
+        <button type="button" class="tf-sheet-close" aria-label="Schließen">✕</button></div>
+      <div class="tf-sheet-body">
+        <div class="nt-filter-menu-title">Sortieren nach</div>
+        <div class="tf-sheet-sorts"></div>
+        <div class="nt-filter-menu-title">Filtern</div>
+        <div class="tf-sheet-filters"></div>
+      </div>
+      <div class="tf-sheet-foot">
+        <button type="button" class="tf-sheet-reset">Filter zurücksetzen</button>
+        <button type="button" class="tf-sheet-done"></button>
+      </div></div>`;
+    const $ = sel => overlay.querySelector(sel);
+
+    // Sortierung: löst denselben Klick aus wie der Spaltenkopf am Tablet
+    const sortable = cols.filter(c => c.sort || c.th.classList.contains('nt-sortable'));
+    const drawSorts = () => {
+      $('.tf-sheet-sorts').innerHTML = sortable.map((c, i) => {
+        const on = c.th.matches('.nt-sort-active, .tf-sort-active');
+        const arrow = on ? (c.th.textContent.includes('↑') ? ' ↑' : ' ↓') : '';
+        return `<button type="button" class="tf-sheet-sort${on ? ' is-active' : ''}" data-i="${i}" aria-pressed="${on}">${this._esc(c.name)}${arrow}</button>`;
+      }).join('');
+    };
+    $('.tf-sheet-sorts').addEventListener('click', e => {
+      const b = e.target.closest('.tf-sheet-sort');
+      if (!b) return;
+      const col = sortable[b.dataset.i];
+      if (col.sort) { col.th.click(); drawSorts(); return; }
+      // Die Seite rendert sich beim Sortieren neu → attach() öffnet wieder
+      this.close();
+      this._reopenSheet = ctx.id;
+      col.th.click();
+    });
+
+    const sections = [];
+    const update = () => {
+      ctx.apply();
+      sections.forEach(({ col, val }) => {
+        const f = ctx.active(col);
+        val.textContent = f ? ctx.describe(col, f) : 'Alle';
+        val.classList.toggle('is-active', !!f);
+      });
+      $('.tf-sheet-done').textContent = ctx.shown === 1 ? '1 Eintrag anzeigen' : `${ctx.shown} Einträge anzeigen`;
+    };
+    const drawFilters = () => {
+      sections.length = 0;
+      $('.tf-sheet-filters').replaceChildren(...cols.map(col => {
+        const { html, wire } = this._filterBody(col, st, ctx.options(col), ctx.rows);
+        const det = document.createElement('details');
+        det.className = 'tf-sheet-filter';
+        det.dataset.filter = col.key;
+        det.innerHTML = `<summary><span>${this._esc(col.name)}</span><span class="tf-sheet-val"></span></summary><div>${html}</div>`;
+        const input = wire(det.lastElementChild, update, () => { det.open = false; });
+        det.addEventListener('toggle', () => {
+          if (!det.open) return;
+          sections.forEach(s => { if (s.det !== det) s.det.open = false; });
+          input?.focus();
+        });
+        sections.push({ col, det, val: det.querySelector('.tf-sheet-val') });
+        return det;
+      }));
+      update();
+    };
+
+    overlay.addEventListener('click', e => {
+      if (e.target === overlay || e.target.closest('.tf-sheet-close, .tf-sheet-done')) this.close();
+      else if (e.target.closest('.tf-sheet-reset')) { st.f = {}; drawFilters(); }
+    });
+    const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); this.close(); } };
+    document.addEventListener('keydown', onKey, true);
+    this._closeMenu = () => {
+      overlay.remove();
+      document.removeEventListener('keydown', onKey, true);
+      this._closeMenu = null;
+    };
+    document.body.append(overlay);
+    drawSorts();
+    drawFilters();
+    $('.tf-sheet-close').focus({ preventScroll: true });
+  },
+
+  // ── Auswahlmenü ───────────────────────────────────────────────────────────
+  _openMenu(col, st, opts, rows, onChange) {
+    const wasOpen = document.querySelector('.nt-filter-menu')?.dataset.filter === col.key;
+    this.close();
+    if (wasOpen) return; // zweiter Tipp auf denselben Trichter schließt nur
+
+    const { html, wire } = this._filterBody(col, st, opts, rows);
     const menu = document.createElement('div');
     menu.className = 'nt-filter-menu';
     menu.dataset.filter = col.key;
     menu.setAttribute('role', 'dialog');
     menu.setAttribute('aria-label', `${col.name} filtern`);
-    menu.innerHTML = (col.type === 'tags' && opts.length ? '' : `<div class="nt-filter-menu-title">${this._esc(col.name)}</div>`) +
-      (col.type === 'text' ? body + optBtn({ v: '', l: '' }) : optBtn({ v: '', l: '' }) + body);
+    menu.innerHTML = (col.type === 'tags' && opts.length ? '' : `<div class="nt-filter-menu-title">${this._esc(col.name)}</div>`) + html;
     document.body.append(menu);
 
-    const refresh = () => menu.querySelectorAll('.nt-filter-opt').forEach(b => {
-      const v  = b.dataset.v;
-      const on = v ? isOn(v) : !get().length;
-      b.classList.toggle('is-selected', on);
-      b.setAttribute('aria-pressed', on);
-      b.querySelector('.nt-filter-check').textContent = on ? '✓' : '';
-      if (!v) b.querySelector('.nt-filter-opt-label').textContent = on ? 'Alle anzeigen' : 'Filter entfernen';
-    });
     // Im Bildschirm halten; erneut, wenn Chips oder Scrollen die Tabelle verschieben
     const place = () => {
       const r = col.btn.getBoundingClientRect();
@@ -274,28 +437,8 @@ const TableFilter = {
       menu.style.left = Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8)) + 'px';
       menu.style.top  = top + 'px';
     };
-    refresh();
+    const input = wire(menu, () => { onChange(); place(); }, () => this.close());
     place();
-
-    const input = menu.querySelector('.nt-filter-input');
-    const set = v => { st.f[col.key] = v; onChange(); refresh(); place(); };
-
-    menu.addEventListener('click', e => {
-      const b = e.target.closest('.nt-filter-opt');
-      if (!b) return;
-      const v = b.dataset.v;
-      if (col.type === 'tags' && v) { // Mehrfachauswahl: Menü bleibt offen
-        const cur = [].concat(get() || []);
-        set(cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v]);
-        return;
-      }
-      set(v);
-      this.close();
-    });
-    input?.addEventListener('input', () => set(input.value.trim()));
-    input?.addEventListener('keydown', e => {
-      if (e.key === 'Enter') { e.preventDefault(); this.close(); }
-    });
 
     const outside  = e => { if (!e.target.closest?.('.nt-filter-menu, .nt-filter-btn')) this.close(); };
     const onKey    = e => { if (e.key === 'Escape') { e.stopPropagation(); this.close(); col.btn.focus(); } };
