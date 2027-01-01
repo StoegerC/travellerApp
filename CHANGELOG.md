@@ -7,6 +7,14 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+### Geändert
+- **Listentabellen auf dem Smartphone als Karten** – bis 640 px Breite erscheint jeder
+  Eintrag als Karte (oben Name und Status, darunter die Details) statt als seitlich
+  scrollende Tabelle; leere Felder entfallen, UWP und Erstellt sind bei Orten wieder
+  sichtbar. Ein Knopf „Filtern & Sortieren“ mit der Zahl aktiver Filter öffnet ein Fenster
+  von unten mit allen Spalten. Gilt für Journal, Orte, Quests, Ausrüstung, Schiffswaffen,
+  Fracht und Cloud-Charaktere, jeweils im Lesemodus. Tablet und Laptop unverändert.
+
 ---
 
 ## [3.65.0] – 2027-01-01
