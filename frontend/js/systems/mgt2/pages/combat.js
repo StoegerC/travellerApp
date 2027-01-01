@@ -15,10 +15,34 @@ const CombatPage = {
   _roll: null,     // { key, dice, drop, dm, total, label, rolling }
   _otherDm: 0,     // flüchtig: sonstige Umstände für den Angriff
   _reactions: 0,   // flüchtig: Reaktionen seit dem letzten eigenen Zug, je DM −1
-  _burst: false,   // flüchtig: Feuerstoß statt Einzelschuss
+  _mode: 'single', // flüchtig: single | burst | full
+  _mods: null,     // flüchtig: Umstände beim Fernkampf, siehe _freshMods
+  _volley: null,   // { key, shots: [{ dice, dm, total, effect, damage }] } der letzten Vollautomatik
+  _charId: null,   // zu wem die flüchtigen Werte gehören
   _effect: null,   // { key, value } des letzten Angriffs, geht in den nächsten Schadenswurf
 
-  _renderRoll(key)        { return ShipBattle._renderRoll.call(this, key); },
+  _RANGES: [
+    { id: 'short',   label: 'Kurz',   dm: 1,  factor: 0.25 },
+    { id: 'normal',  label: 'Normal', dm: 0,  factor: 1 },
+    { id: 'long',    label: 'Lang',   dm: -2, factor: 2 },
+    { id: 'extreme', label: 'Extrem', dm: -4, factor: 4 },
+  ],
+  _MAX_AIM: 6,
+  _MEDIKITS: [['TL8', 0], ['TL10', 1], ['TL12', 2], ['TL14', 3]],
+
+  _freshMods() { return { range: 'normal', aim: 0, laser: false, cover: false, prone: false, fast: 0 }; },
+
+  // Flüchtige Werte gehören zu einem Charakter und gelten nach einem Wechsel nicht weiter
+  _resetFor(character) {
+    if (this._charId === character.id && this._mods) return;
+    Object.assign(this, { _charId: character.id, _mods: this._freshMods(), _mode: 'single', _volley: null,
+      _otherDm: 0, _reactions: 0, _effect: null, _roll: null });
+  },
+
+  _renderRoll(key) {
+    // Vollautomatik zeigt nach dem Rollen die Liste der Angriffe statt einer Summe
+    return this._roll?.volley && !this._roll.rolling ? '' : ShipBattle._renderRoll.call(this, key);
+  },
   _rollDice(key, n, opts) { return ShipBattle._rollDice.call(this, key, n, opts); },
   _animate(roll)          { ShipBattle._animate.call(this, roll); },
   _effectPart(key)        { return ShipBattle._effectPart.call(this, key); },
@@ -74,11 +98,20 @@ const CombatPage = {
     if (item.attribute && character.attributes?.[item.attribute]) {
       parts.push([Mgt2System.characteristicLabels[item.attribute] || item.attribute, this._getAttr(character, item.attribute).dm]);
     }
+    if (item.type !== 'melee') parts.push(...this._rangedParts(item));
     const bulky = this._bulkyDm(item, character);
     if (bulky) parts.push(['Bulky', bulky]);
     if (this._reactions) parts.push(['Reaktionen', -this._reactions]);
     if (this._otherDm) parts.push(['Weitere', this._otherDm]);
     return parts;
+  },
+
+  // Umstände beim Fernkampf. Automatikfeuer verliert den Bonus fürs Zielen.
+  _rangedParts(item) {
+    const m = this._mods, range = this._RANGES.find(r => r.id === m.range);
+    const aim = this._fire(item).mode === 'single' ? m.aim : 0;
+    return [[range.label, range.dm], ['Zielen', aim], ['Laser', aim && m.laser ? 1 : 0], ['Deckung', m.cover ? -2 : 0],
+      ['Liegend', m.prone ? -1 : 0], ['Schnell', -m.fast]].filter(p => p[1]);
   },
 
   _armor(character) {
@@ -88,10 +121,11 @@ const CombatPage = {
     return this._armor(character).reduce((sum, a) => sum + (parseInt(a.protection) || 0), 0);
   },
 
-  // Schuss je Angriff und Schadensbonus; Feuerstoß nur mit Auto-Merkmal
+  // Munition, Schadensbonus und Zahl der Angriffe; Feuerstoß und Vollautomatik nur mit Auto-Merkmal
   _fire(item) {
-    const auto = this._parseAuto(item.traits);
-    return auto && this._burst ? { auto, shots: auto, bonus: auto } : { auto, shots: 1, bonus: 0 };
+    const auto = this._parseAuto(item.traits), mode = auto ? this._mode : 'single';
+    return { auto, mode, shots: { single: 1, burst: auto, full: auto * 3 }[mode],
+      bonus: mode === 'burst' ? auto : 0, attacks: mode === 'full' ? auto : 1 };
   },
 
   // Zuschläge zum Schadenswurf: [Bezeichnung, Wert]
@@ -162,22 +196,57 @@ const CombatPage = {
 
   _renderFirstAid(character) {
     const log     = Array.isArray(character.firstAidLog) ? character.firstAidLog : [];
-    const last    = log.length ? log[log.length - 1].ts : null;
-    const tooSoon = last && (Date.now() - last) < 10 * 60 * 1000;
+    const used    = character.systemData?.firstAidUsed && this._wounds(character).length;
 
     const entries = log.slice().reverse().map((entry, i) => {
       const realIdx = log.length - 1 - i;
       return `<div class="combat-fa-entry">
-        <span class="combat-fa-label">${this._esc(entry.inGameTime || '–')}</span>
+        <span class="combat-fa-label">${this._esc(entry.inGameTime || '–')}${entry.healed ? `, ${this._healText(entry.healed)}` : ''}</span>
         <button class="combat-fa-del" data-act="aid-del:${realIdx}" aria-label="Eintrag löschen">✕</button>
       </div>`;
     }).join('');
 
     return `<div class="combat-fa">
-      <button data-act="aid" class="combat-fa-btn">＋ Erste Hilfe anwenden</button>
-      ${tooSoon ? `<div class="combat-fa-warn">⚠ Erste Hilfe bereits angewendet – kein weiterer Bonus</div>` : ''}
+      <button data-act="aid" class="combat-fa-btn">＋ Erste Hilfe</button>
+      ${used ? `<div class="combat-fa-warn">⚠ Diese Verletzung wurde schon mit Erster Hilfe versorgt</div>` : ''}
       ${entries ? `<div class="combat-fa-log">${entries}</div>` : ''}
     </div>`;
+  },
+
+  // Verletzte körperliche Attribute: [Schlüssel, fehlende Punkte]
+  _wounds(character) {
+    return Object.keys(this._ATTRS)
+      .map(key => { const a = this._getAttr(character, key); return [key, a.max - a.current]; })
+      .filter(w => w[1] > 0);
+  },
+  _healText(healed) {
+    return Object.entries(healed).filter(h => h[1] && this._ATTRS[h[0]]).map(([key, n]) => `${this._ATTRS[key]} +${parseInt(n) || 0}`).join(', ') || 'keine Heilung';
+  },
+
+  // Medic + EDU, ohne das Medikit
+  _medicParts(character) {
+    return [...TravellerSkills.dmParts(character, 'Medic'), ['EDU', this._getAttr(character, 'education').dm],
+      ...(this._reactions ? [['Reaktionen', -this._reactions]] : [])];
+  },
+  // Bestes Medikit in der Ausrüstung als Vorgabe
+  _medikitDm(character) {
+    const tls = this._items(character).filter(e => /medi[\s-]?kit/i.test(e.name || '')).map(e => parseInt(e.tl) || 0);
+    const tl  = Math.max(0, ...tls);
+    return tl >= 14 ? 3 : tl >= 12 ? 2 : tl >= 10 ? 1 : 0;
+  },
+
+  // Vorschlag: zuerst STR/DEX von 0 weg (bewusstlos), dann immer der größte Verlust
+  _spreadHeal(character, points) {
+    const left = Object.fromEntries(this._wounds(character)), heal = {};
+    for (; points > 0; points--) {
+      const open = Object.keys(left).filter(k => left[k] > 0);
+      if (!open.length) break;
+      const down = open.find(k => k !== 'endurance' && !heal[k] && !this._getAttr(character, k).current);
+      const key  = down || open.reduce((a, b) => (left[b] > left[a] ? b : a));
+      heal[key] = (heal[key] || 0) + 1;
+      left[key]--;
+    }
+    return heal;
   },
 
   // ── Waffen ───────────────────────────────────────────────────────────────
@@ -198,6 +267,42 @@ const CombatPage = {
       ${groups.map(g => this._renderWeapon(g, character)).join('')}</div>`;
   },
 
+  _partsHtml(parts) { return parts.map(p => `<span>${this._esc(p[0])} <b>${this._fmt(p[1])}</b></span>`).join(''); },
+
+  _renderMods(item, fire) {
+    const m      = this._mods;
+    const metres = parseInt(String(item.range || '').match(/^\s*(\d+)\s*m?\s*$/i)?.[1]) || 0;
+    const range  = this._RANGES.find(r => r.id === m.range);
+    const auto   = fire.mode !== 'single';
+    const scope  = /\bscope\b/i.test(item.traits || '') && !auto;
+    const far    = m.range !== 'extreme' && metres * range.factor > 100 && !(scope && m.aim);
+    const toggle = (key, label) =>
+      `<button class="gb-btn${m[key] ? ' active' : ''}" data-act="mod:${key}" aria-pressed="${m[key]}">${label}</button>`;
+    const step   = (key, label, value, max, off) => `<span class="gb-step"><span>${label}</span>
+      <button class="gb-btn" data-act="mod:${key}:-1" aria-label="${label} verringern"${off || m[key] <= 0 ? ' disabled' : ''}>−</button>
+      <b>${value}</b>
+      <button class="gb-btn" data-act="mod:${key}:1" aria-label="${label} erhöhen"${off || m[key] >= max ? ' disabled' : ''}>+</button></span>`;
+    return `<div class="gb-ranges kb-ranges" role="group" aria-label="Entfernung">${this._RANGES.map(r =>
+        `<button class="gb-range${r === range ? ' active' : ''}" data-act="range:${r.id}" aria-pressed="${r === range}">${r.label} ${this._fmt(r.dm)}${
+          metres ? `<small>bis ${Math.floor(metres * r.factor)} m</small>` : ''}</button>`).join('')}</div>
+      ${far ? `<p class="gb-hint">Über 100 m zählt als Extrem${scope ? ', außer du zielst vorher (Scope)' : ''}.</p>` : ''}
+      <div class="gb-row kb-mods">
+        ${step('aim', 'Zielen', this._fmt(auto ? 0 : m.aim), this._MAX_AIM, auto)}
+        <button class="gb-btn${m.laser ? ' active' : ''}" data-act="mod:laser" aria-pressed="${m.laser}">Laservisier</button>
+        ${toggle('cover', 'Deckung −2')}${toggle('prone', 'Ziel liegt −1')}
+        ${step('fast', 'Ziel bewegt sich', `${m.fast * 10} m`, 20)}
+      </div>`;
+  },
+
+  _renderVolley(item, character) {
+    if (this._volley?.key !== this._key(item) || (this._roll?.volley && this._roll.rolling)) return '';
+    const dmg = ShipBattle._parseDamage(item.damage);
+    return `<ol class="kb-volley" aria-label="Angriffe der Vollautomatik">${this._volley.shots.map((s, i) => `<li>
+      <span>${i + 1}. <b>${s.total}</b>, Effekt ${this._fmt(s.effect)}</span>
+      <button class="gb-btn" data-act="volley:${i}"${dmg ? '' : ' disabled'}>${s.damage === undefined
+        ? `Schaden ${this._esc(item.damage || '–')}${s.effect > 0 ? ` ${this._fmt(s.effect)}` : ''}` : `Schaden: ${s.damage}`}</button></li>`).join('')}</ol>`;
+  },
+
   _renderWeapon(group, character) {
     const item   = group.items.find(e => e.equipped);
     const select = `<select class="kb-select" data-kind="${group.id}" aria-label="${group.label}swaffe">
@@ -207,22 +312,25 @@ const CombatPage = {
 
     const key    = this._esc(this._key(item));
     const parts  = this._attackParts(item, character);
-    const fire   = group.id === 'ranged' ? this._fire(item) : { shots: 0, bonus: 0 };
+    const fire   = group.id === 'ranged' ? this._fire(item) : { shots: 0, attacks: 1 };
+    const mode   = (id, label) => `<button class="gb-btn${fire.mode === id ? ' active' : ''}" data-act="mode:${id}" aria-pressed="${fire.mode === id}">${label}</button>`;
     const mag    = parseInt(item.magazine) || 0;
     const ammo   = parseInt(item.ammo) || 0;
     const dmg    = ShipBattle._parseDamage(item.damage);
     const extra  = ShipBattle._sum(this._damageExtras(item, character));
     return `<div class="gb-weapon">
       <div class="gb-head">${select}<span class="gb-dm">DM ${this._fmt(ShipBattle._sum(parts))}</span></div>
-      <div class="gb-parts">${parts.map(p => `<span>${this._esc(p[0])} <b>${this._fmt(p[1])}</b></span>`).join('')}
+      <div class="gb-parts">${this._partsHtml(parts)}
         ${item.skill ? '' : '<span>Kein Skill hinterlegt</span>'}
         ${item.range && group.id === 'ranged' ? `<span>Reichweite ${this._esc(item.range)}</span>` : ''}${item.traits ? `<span>${this._esc(item.traits)}</span>` : ''}</div>
+      ${group.id === 'ranged' ? this._renderMods(item, fire) : ''}
+      ${fire.auto ? `<div class="gb-row">${mode('single', 'Einzel')}${mode('burst', `Feuerstoß ${fire.auto}`)}${mode('full', 'Vollauto')}
+        <span class="gb-hint">${fire.attacks > 1 ? `${fire.attacks} Angriffe, ` : ''}${fire.shots} Schuss</span></div>` : ''}
       <div class="gb-row">
-        ${fire.auto ? `<button class="gb-btn${this._burst ? '' : ' active'}" data-act="burst:0" aria-pressed="${!this._burst}">Einzel</button>
-        <button class="gb-btn${this._burst ? ' active' : ''}" data-act="burst:1" aria-pressed="${this._burst}">Feuerstoß ${fire.auto}</button>` : ''}
-        <button class="gb-btn gb-btn-primary" data-act="attack:${key}"${mag && ammo < fire.shots ? ' disabled' : ''}>Angriff würfeln</button>
-        <button class="gb-btn" data-act="damage:${key}"${dmg ? '' : ' disabled'}>Schaden ${this._esc(item.damage || '–')}${dmg && extra ? ` ${this._fmt(extra)}` : ''}</button>
+        <button class="gb-btn gb-btn-primary" data-act="attack:${key}"${mag && ammo < fire.shots ? ' disabled' : ''}>${fire.attacks > 1 ? `${fire.attacks} Angriffe` : 'Angriff'} würfeln</button>
+        ${fire.attacks > 1 ? '' : `<button class="gb-btn" data-act="damage:${key}"${dmg ? '' : ' disabled'}>Schaden ${this._esc(item.damage || '–')}${dmg && extra ? ` ${this._fmt(extra)}` : ''}</button>`}
       </div>
+      ${fire.attacks > 1 ? this._renderVolley(item, character) : ''}
       ${this._renderRoll(this._key(item))}
       ${group.id === 'ranged' ? this._renderAmmo(item, key, ammo, mag) : ''}
     </div>`;
@@ -277,6 +385,7 @@ const CombatPage = {
   // ── Hauptrender ───────────────────────────────────────────────────────────
 
   render(character) {
+    this._resetFor(character);
     const [str, dex, end] = Object.keys(this._ATTRS).map(k => this._getAttr(character, k));
     const status = this._statusBanner(str, dex, end);
     const armors = this._armor(character);
@@ -420,14 +529,33 @@ const CombatPage = {
       case 'react':     this._reactions++; this._refresh(); break;
       case 'react-end': this._reactions = 0; this._refresh(); break;
       case 'other':     this._otherDm = Math.max(-20, Math.min(20, this._otherDm + parseInt(a))); this._refresh(); break;
-      case 'burst':     this._burst = a === '1'; this._refresh(); break;
+      case 'mode':
+        this._mode = a;
+        if (a !== 'single') this._mods.aim = 0;
+        this._volley = null;
+        this._refresh();
+        break;
+      case 'range':     this._mods.range = a; this._refresh(); break;
+      case 'mod':
+        this._mods[a] = b ? Math.max(0, this._mods[a] + parseInt(b)) : !this._mods[a];
+        this._refresh();
+        break;
       case 'attack': {
         const item = this._item(char, rest);
         if (!item || this._roll?.rolling) break;
-        const roll = this._rollDice(rest, 2, { dm: ShipBattle._sum(this._attackParts(item, char)), label: 'Angriff', attack: true });
-        this._effect = { key: rest, value: roll.effect };
+        const fire = item.type === 'melee' ? { attacks: 1 } : this._fire(item);
+        const opts = { dm: ShipBattle._sum(this._attackParts(item, char)), label: 'Angriff', attack: true };
+        let roll   = this._rollDice(rest, 2, opts);
+        this._volley = null;
+        if (fire.attacks > 1) {
+          const shots = [roll, ...Array.from({ length: fire.attacks - 1 }, () => this._rollDice(rest, 2, opts))];
+          this._volley = { key: rest, shots };
+          roll = { ...roll, dice: shots.flatMap(s => s.dice), volley: true };
+        }
+        this._effect = roll.volley ? null : { key: rest, value: roll.effect };
+        this._mods.aim = 0; // gilt nur für den nächsten Angriff
         if (item.type !== 'melee' && parseInt(item.ammo) > 0) {
-          const shots = this._fire(item).shots;
+          const shots = fire.shots;
           this._changeItem(rest, i => { i.ammo = Math.max(0, parseInt(i.ammo) - shots); });
         }
         this._animate(roll);
@@ -439,6 +567,16 @@ const CombatPage = {
         if (!dmg || this._roll?.rolling) break;
         const roll = this._rollDice(rest, dmg.count, { dm: dmg.mod, mult: dmg.mult, plus: this._damageExtras(item, char), label: 'Schaden' });
         this._effect = null; // gilt nur für einen Schadenswurf
+        this._animate(roll);
+        break;
+      }
+      case 'volley': {
+        const shot = this._volley?.shots[parseInt(a)], item = shot && this._item(char, this._volley.key);
+        const dmg  = ShipBattle._parseDamage(item?.damage);
+        if (!dmg || this._roll?.rolling) break;
+        const plus = [['Effekt', Math.max(0, shot.effect)]].filter(p => p[1]);
+        const roll = this._rollDice(this._volley.key, dmg.count, { dm: dmg.mod, mult: dmg.mult, plus, label: `Schaden, Angriff ${parseInt(a) + 1}` });
+        shot.damage = roll.total;
         this._animate(roll);
         break;
       }
@@ -457,13 +595,14 @@ const CombatPage = {
           i.reserveMags = reserve - 1;
         });
         break;
-      case 'aid': {
-        const time = window.prompt('Ingame-Datum / Uhrzeit:', char.activeJournalDate());
-        if (time === null) break;
-        this._change(c => { c.firstAidLog = [...(c.firstAidLog || []), { ts: Date.now(), inGameTime: time.trim() }]; });
+      case 'aid':     this._showFirstAid(); break;
+      case 'aid-del':
+        this._change(c => {
+          const log = c.firstAidLog || [];
+          if (parseInt(a) === log.length - 1) c.systemData = { ...c.systemData, firstAidUsed: false };
+          c.firstAidLog = log.filter((_, i) => i !== parseInt(a));
+        });
         break;
-      }
-      case 'aid-del': this._change(c => { c.firstAidLog = (c.firstAidLog || []).filter((_, i) => i !== parseInt(a)); }); break;
       case 'xp':      this._change(c => { c.metadata.heroXp = Math.max(0, (c.metadata.heroXp || 0) + parseInt(a)); }); break;
       case 'rad':     this._showRadiation(); break;
       case 'equipment': App.switchPage('equipment'); break;
@@ -521,10 +660,90 @@ const CombatPage = {
       if (!num(o, '#kbDamage')) { o.querySelector('#kbDamage').focus(); return; }
       ShipBattle._closeDialog();
       if (!c.net) { App.showStatus('Die Rüstung hat alles abgefangen', 'success'); return; }
-      this._change(ch => Object.entries(c.loss).forEach(([key, loss]) => {
-        if (loss) this._setAttr(ch, key, this._getAttr(ch, key).current - loss);
-      }));
+      this._change(ch => {
+        ch.systemData = { ...ch.systemData, firstAidUsed: false }; // neue Verletzung
+        Object.entries(c.loss).forEach(([key, loss]) => {
+          if (loss) this._setAttr(ch, key, this._getAttr(ch, key).current - loss);
+        });
+      });
     }, show);
+  },
+
+  // Probe und Heilung in einem Dialog. Behandelt ein Mitspieler, trägt man nur seinen Effekt ein.
+  _showFirstAid() {
+    const char   = window.currentCharacter;
+    const parts  = this._medicParts(char);
+    const wounds = this._wounds(char);
+    let kit = this._medikitDm(char), heal = {}, lastEffect = '';
+    const effect = o => parseInt(o.querySelector('#kbAidEffect')?.value);
+    const points = o => (effect(o) >= 0 ? Math.max(1, effect(o)) : 0);
+    const spent  = () => Object.values(heal).reduce((s, n) => s + n, 0);
+    const show = o => {
+      o.querySelector('.kb-aid-parts').innerHTML = this._partsHtml([...parts, ['Medikit', kit]]);
+      o.querySelectorAll('[data-dlg^="kit:"]').forEach(b => {
+        const on = b.dataset.dlg === `kit:${kit}`;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on);
+      });
+      if (!wounds.length) return;
+      const value = o.querySelector('#kbAidEffect').value;
+      if (value !== lastEffect) { lastEffect = value; heal = this._spreadHeal(char, points(o)); }
+      const left = points(o) - spent();
+      wounds.forEach(([key, loss]) => {
+        const n = heal[key] || 0, cur = this._getAttr(char, key).current;
+        o.querySelector(`[data-heal="${key}"]`).innerHTML = `${cur} → <b>${cur + n}</b>`;
+        o.querySelector(`[data-dlg="heal:${key}:-1"]`).disabled = n <= 0;
+        o.querySelector(`[data-dlg="heal:${key}:1"]`).disabled = left <= 0 || n >= loss;
+      });
+      const room = wounds.reduce((s, [key, loss]) => s + loss - (heal[key] || 0), 0);
+      o.querySelector('.kb-aid-left').textContent = isNaN(effect(o)) ? 'Würfle oder trage den Effekt ein.'
+        : effect(o) < 0 ? 'Keine Heilung. Ein neuer Versuch ist möglich.'
+        : left > 0 && room ? `Noch ${left} von ${points(o)} Punkten zu verteilen.` : `Heilt ${spent()} ${spent() === 1 ? 'Punkt' : 'Punkte'}.`;
+      o.querySelector('[data-dlg="apply"]').disabled = !spent();
+    };
+    ShipBattle._dialog('Erste Hilfe', `
+      <p class="gb-hint">Innerhalb einer Minute nach der Verletzung, nur einmal erfolgreich.${wounds.length ? ' Behandelt dich jemand anderes, trage den Effekt seiner Probe ein.' : ''}</p>
+      <div class="gb-parts kb-aid-parts"></div>
+      <div class="gb-row kb-aid-kits" role="group" aria-label="Medikit">${this._MEDIKITS.map(([tl, dm]) =>
+        `<button class="gb-btn" data-dlg="kit:${dm}">${tl} ${this._fmt(dm)}</button>`).join('')}</div>
+      <div class="gb-row"><button class="gb-btn gb-btn-primary" data-dlg="roll">Medic würfeln</button>
+        <div class="gb-roll" aria-live="polite"></div></div>
+      ${wounds.length ? `<div class="gb-fields gb-fields-2">
+        <label>Effekt der Probe<input id="kbAidEffect" type="number" placeholder="–"></label>
+        <label>Ingame-Zeit<input id="kbAidTime" type="text" value="${this._esc(char.activeJournalDate())}"></label>
+      </div>
+      ${wounds.map(([key]) => `<div class="kb-heal"><b>${this._ATTRS[key]}</b><span data-heal="${key}"></span>
+        <button class="gb-btn" data-dlg="heal:${key}:-1" aria-label="${this._ATTRS[key]} weniger heilen">−</button>
+        <button class="gb-btn" data-dlg="heal:${key}:1" aria-label="${this._ATTRS[key]} mehr heilen">+</button></div>`).join('')}
+      <p class="gb-hint kb-aid-left" aria-live="polite"></p>`
+      : '<p class="gb-hint">Du bist nicht verletzt. Behandelst du jemand anderen, sag ihm den Effekt deiner Probe.</p>'}
+      <div class="traits-actions">
+        <button class="btn-secondary" data-dlg="close">${wounds.length ? 'Abbrechen' : 'Schließen'}</button>
+        ${wounds.length ? '<button class="btn-primary gb-btn-default" data-dlg="apply">Heilung verbuchen</button>' : ''}
+      </div>`,
+    (act, o) => {
+      const [name, a, b] = act.split(':');
+      if (name === 'kit')  { kit = parseInt(a); show(o); return; }
+      if (name === 'heal') { heal[a] = (heal[a] || 0) + parseInt(b); show(o); return; }
+      if (name === 'roll') {
+        const r = this._rollDice('aid', 2, { dm: ShipBattle._sum(parts) + kit, attack: true });
+        o.querySelector('.gb-roll').innerHTML = `${r.dice.map(d => `<span class="die-chip">${d}</span>`).join('')}
+          <span>${this._fmt(r.dm)}</span><strong>= ${r.total}</strong><span class="gb-hint">Effekt ${this._fmt(r.effect)}</span>`;
+        if (wounds.length) { o.querySelector('#kbAidEffect').value = r.effect; lastEffect = null; }
+        show(o);
+        return;
+      }
+      if (!spent()) return;
+      const healed = { ...heal }, entry = { ts: Date.now(), inGameTime: o.querySelector('#kbAidTime').value.trim(), effect: effect(o), healed };
+      ShipBattle._closeDialog();
+      this._change(c => {
+        Object.entries(healed).forEach(([key, n]) => this._setAttr(c, key, this._getAttr(c, key).current + n));
+        c.firstAidLog = [...(c.firstAidLog || []), entry];
+        c.systemData  = { ...c.systemData, firstAidUsed: true };
+      });
+    }, show);
+    // Nicht ins Zahlenfeld: am Tablet ginge sonst sofort die Tastatur auf
+    document.querySelector('.gb-dialog [data-dlg="roll"]')?.focus();
   },
 
   _showRadiation() {

@@ -14,8 +14,6 @@ CODE-QUALITÄT
 [ ] Ausrüstung: Traglast mit Gesamtgewicht (ohne Malus STR + END + Athletics in kg, bis zum
     Doppelten DM -2, Explorer's Edition S. 33), dazu Lagerort je Gegenstand (am Körper,
     Schiff, Lager); Kauf/Verkauf mit Buchung
-[ ] Kampf-Reiter: Modifikatoren zum Antippen (Zielen, Deckung, Reichweite, S. 25), Vollautomatik
-    (S. 27) und Erste Hilfe mit Probe und Heilung (S. 30)
 [ ] Gefechtsstand: Flugzeit der Raketen mit dem Core Rulebook abgleichen; Mehrfachtürme
     (+1 je Schadenswürfel und weiterer Waffe, S. 53) und Pulslaser DM +2 vorbelegen
 
