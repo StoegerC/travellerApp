@@ -60,10 +60,72 @@ const SyncMerge = {
     return this.purgeTombstones(this.mergeArray(local, remote));
   },
 
+  // Schiffs-Zustand, den mehrere Spieler gleichzeitig ändern (Gefechtsstand):
+  // wird feldweise nach fieldTs gemerged statt „lokal gewinnt“. Die
+  // _SHIP_MAPS werden je Schlüssel verglichen (z.B. "critHits.sensors").
+  _SHIP_FIELDS: ['hullCurrent', 'hullMax', 'structureCurrent', 'structureMax',
+                 'armor', 'armorBase', 'fuelCurrent', 'fuelMax'],
+  _SHIP_MAPS:   ['critHits', 'critNotes', 'battle'],
+
+  _shipPaths(...ships) {
+    const paths = new Set(this._SHIP_FIELDS);
+    for (const s of ships) {
+      for (const m of this._SHIP_MAPS) Object.keys(s?.[m] || {}).forEach(k => paths.add(`${m}.${k}`));
+      Object.keys(s?.fieldTs || {}).forEach(p => paths.add(p));
+    }
+    return [...paths];
+  },
+
+  _getShipField(ship, path) {
+    const [a, b] = path.split('.');
+    return b === undefined ? ship?.[a] : ship?.[a]?.[b];
+  },
+
+  _setShipField(ship, path, value) {
+    const [a, b] = path.split('.');
+    if (b === undefined) { ship[a] = value; return; }
+    ship[a] = { ...ship[a] };
+    if (value === undefined) delete ship[a][b];
+    else ship[a][b] = value;
+  },
+
+  // Der spätere Zeitstempel gewinnt, bei Gleichstand (auch: beide ohne) lokal
+  _mergeShipFields(merged, local, remote) {
+    const lt = local.fieldTs || {}, rt = remote.fieldTs || {};
+    for (const path of this._shipPaths(remote)) {
+      if ((rt[path] || '') > (lt[path] || '')) {
+        this._setShipField(merged, path, this._getShipField(remote, path));
+      }
+    }
+    merged.fieldTs = { ...lt };
+    for (const [path, ts] of Object.entries(rt)) {
+      if (ts > (merged.fieldTs[path] || '')) merged.fieldTs[path] = ts;
+    }
+  },
+
+  /**
+   * Stempelt geänderte Zustandsfelder gegenüber dem zuletzt gespeicherten
+   * Stand. Ein Feld mit bereits neuerem Stempel kam aus einem Merge und
+   * behält ihn. Liefert true, wenn etwas gestempelt wurde.
+   */
+  stampShip(ship, prev, now = new Date().toISOString()) {
+    if (!prev) return false;
+    let stamped = false;
+    for (const path of this._shipPaths(ship, prev)) {
+      const a = JSON.stringify(this._getShipField(ship, path));
+      const b = JSON.stringify(this._getShipField(prev, path));
+      if (a === b || (ship.fieldTs?.[path] || '') > (prev.fieldTs?.[path] || '')) continue;
+      ship.fieldTs = { ...ship.fieldTs, [path]: now };
+      stamped = true;
+    }
+    return stamped;
+  },
+
   /**
    * Merged ein einzelnes Schiff. Wird eines auf einer Seite gelöscht,
    * entscheidet _pickNewer über das ganze Schiff (keine Feld-Rekursion bei
-   * Löschung). Sonst: Skalarfelder lokal-gewinnt, weapons[]/finances.*[]
+   * Löschung). Sonst: Zustandsfelder (siehe _SHIP_FIELDS) feldweise nach
+   * Zeitstempel, übrige Skalarfelder lokal-gewinnt, weapons[]/finances.*[]
    * einzeln gemerged. crewRoles wird hier NICHT angefasst — das übernimmt
    * bereits App._syncMyCampaignShips() separat.
    */
@@ -71,6 +133,7 @@ const SyncMerge = {
     if (local?._deleted || remote?._deleted) return this._pickNewer(local, remote);
 
     const merged = { ...remote, ...local };
+    this._mergeShipFields(merged, local, remote);
     merged.weapons = this._mergeArrayField(local.weapons, remote.weapons);
 
     const lf = local.finances  || {};

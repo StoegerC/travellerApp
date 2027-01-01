@@ -4,7 +4,7 @@
 // Laufende App-Version — wird von scripts/bump-version.js mitgebumpt.
 // Genutzt vom Import-Versionswächter (Multi-System Phase 0): JSON-Exporte
 // können ein _minAppVersion tragen, das der Import hiergegen prüft.
-const APP_VERSION = '3.68.0';
+const APP_VERSION = '3.69.0';
 
 const App = {
   currentCharacter: null,
@@ -773,13 +773,41 @@ const App = {
     Storage.saveVersion(this.currentCharacter.id, this.currentCharacter.toJSON(), meta);
   },
 
+  // Schiffsfelder, deren aktueller Wert von einem Mitspieler stammt:
+  // "schiffId|feld" → Zeitstempel (gefüllt in _mergeCampaignShipsBack).
+  _crewFields: new Map(),
+
+  // Rückgängig betrifft nur eigene Änderungen: was Mitspieler seit dem
+  // Snapshot am Schiff geändert haben, bleibt stehen. Zurückgesetzte Waffen
+  // bekommen einen frischen Stempel, sonst holt der nächste Abgleich den
+  // rückgängig gemachten Stand wieder aus der Kampagne.
+  _keepCrewChanges(before, after) {
+    const now = new Date().toISOString();
+    (after.ships || []).forEach(ship => {
+      const cur = (before?.ships || []).find(s => s.id === ship.id);
+      if (!cur) return;
+      Object.entries(cur.fieldTs || {}).forEach(([path, ts]) => {
+        if (this._crewFields.get(`${ship.id}|${path}`) !== ts) return;
+        SyncMerge._setShipField(ship, path, SyncMerge._getShipField(cur, path));
+        ship.fieldTs = { ...ship.fieldTs, [path]: ts };
+      });
+      (ship.weapons || []).forEach(w => {
+        const other = (cur.weapons || []).find(x => x.id === w.id);
+        if (other && JSON.stringify(other) !== JSON.stringify(w)) w.updatedAt = now;
+      });
+    });
+  },
+
   undo() {
     if (!this._undoStack.length) return;
     const snap = this._undoStack.pop();
     this._undoBytes -= snap.length;
+    const before = this.currentCharacter;
     this.currentCharacter = Character.fromJSON(JSON.parse(snap));
     window.currentCharacter = this.currentCharacter;
+    this._keepCrewChanges(before, this.currentCharacter);
     Storage.saveCharacter(this.currentCharacter);
+    if (this.currentCharacter.campaignId) this._syncMyCampaignShips();
     this._updateHeaderName(); this._updateHeaderBanner(); DiceRoller.updateVisibility(); PdfExport.updateVisibility();
     this.renderCurrentPage();
     this._updateUndoBtn();
@@ -855,6 +883,12 @@ const App = {
     this.renderCurrentPage();
   },
 
+  // Alarm-Farbschema: das Regelsystem entscheidet, wann es gilt (MGT2: Schiff
+  // auf Gefechtsstation), siehe Manifest-Schlüssel isAlert.
+  _updateAlert() {
+    document.body.classList.toggle('red-alert', !!this._system().isAlert?.(this.currentCharacter));
+  },
+
   renderCurrentPage() {
     TableFilter.close(); // offenes Filtermenü gehört zur alten Tabelle
     if (!this.currentCharacter) return;
@@ -891,6 +925,7 @@ const App = {
     document.querySelectorAll('.page-content').forEach(el => el.classList.remove('active'));
     container.classList.add('active');
     document.body.classList.toggle('page-karte', this.currentPage === 'karte');
+    this._updateAlert();
 
     if (page.attachListeners) page.attachListeners();
 
@@ -1685,6 +1720,7 @@ const App = {
       // Reload wieder da. saveCharacter() hat einen eingebauten Dirty-Check,
       // ist also ein guenstiges No-Op, wenn sich nichts geaendert hat.
       if (this.currentCharacter) Storage.saveCharacter(this.currentCharacter);
+      this._updateAlert();
       if (!this.editMode && !this._isBusyEditing() && (this.currentPage === 'notes' || this.currentPage === 'metadata' || this.currentPage === 'ship')) {
         this.renderCurrentPage();
       }
@@ -1754,7 +1790,12 @@ const App = {
     char.ships = char.ships.map(local => {
       if (!local.isCampaign) return local;
       const remote = remoteShips.find(r => r.id === local.id);
-      return remote ? SyncMerge._mergeShip(local, remote) : local;
+      if (!remote) return local;
+      const merged = SyncMerge._mergeShip(local, remote);
+      Object.entries(merged.fieldTs || {}).forEach(([path, ts]) => {
+        if (ts !== local.fieldTs?.[path]) this._crewFields.set(`${local.id}|${path}`, ts);
+      });
+      return merged;
     });
   },
 
