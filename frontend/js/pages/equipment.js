@@ -28,6 +28,13 @@ const EquipmentPage = {
     return type === 'misc';
   },
 
+  // Alles, was der Tab beim Zurückschreiben nicht selbst liefert: Gegenstände
+  // anderer Tabs und sämtliche Tombstones (_d() blendet sie aus). Fehlen sie,
+  // kommt Gelöschtes beim nächsten Abgleich von anderen Geräten zurück.
+  _others(character, tab) {
+    return (character.equipment || []).filter(e => e._deleted || !this._tabOwns(tab, e.type));
+  },
+
   // ─── RENDER ─────────────────────────────────────────────────────────────
   render(character) {
     const data = this._d(character);
@@ -350,7 +357,7 @@ const EquipmentPage = {
       .filter(item => !survivingIds.has(item.id))
       .map(item => ({ ...item, _deleted: true, deletedAt: now, updatedAt: now }));
 
-    const others = character.equipment.filter(e => !this._tabOwns(tab, e.type));
+    const others = this._others(character, tab);
     character.equipment = [...others, ...updated, ...tombstoned];
   },
 
@@ -542,7 +549,7 @@ const EquipmentPage = {
         }
         bump(item);
 
-        const others = window.currentCharacter.equipment.filter(e => !this._tabOwns(type, e.type));
+        const others = this._others(window.currentCharacter, type);
         window.currentCharacter.equipment = [...others, ...items];
         Storage.saveCharacter(window.currentCharacter);
         App.renderCurrentPage();
@@ -574,7 +581,7 @@ const EquipmentPage = {
         if (data.ranged[idx]) {
           data.ranged[idx].ammo = val;
           data.ranged[idx].updatedAt = new Date().toISOString();
-          const others = window.currentCharacter.equipment.filter(e => e.type !== 'ranged' && e.type !== 'weapon');
+          const others = this._others(window.currentCharacter, 'ranged');
           window.currentCharacter.equipment = [...others, ...data.ranged];
           Storage.saveCharacter(window.currentCharacter);
         }
@@ -732,7 +739,7 @@ const EquipmentPage = {
         if (window.currentCharacter?.id !== charId) return;
         item.details = traits;
         item.updatedAt = new Date().toISOString();
-        const others = window.currentCharacter.equipment.filter(e => !this._tabOwns(type, e.type));
+        const others = this._others(window.currentCharacter, type);
         window.currentCharacter.equipment = [...others, ...items];
         Storage.saveCharacter(window.currentCharacter);
       };

@@ -11,6 +11,9 @@ CODE-QUALITÄT
     (verhaltensändernd, nur im Browser testbar). Nächster risikoarmer
     Mixin-Kandidat: das Tag-Picker-System (_tagPicker/_attachTagPicker/_removeTag).
 [ ] ship.js (1.548 Zeilen) beobachten
+[ ] Kampf-Reiter: Modifikatoren zum Antippen (Zielen, Deckung, Entfernung, Bewegung) und
+    Erste Hilfe mit Probe und Heilung; Feuerstoß-Regel, Vollautomatik und STR-DM auf
+    Nahkampfschaden mit dem Regelbuch abgleichen
 [ ] Gefechtsstand: Vorgabewerte (Entfernungs-DM, Flugzeit der Raketen, Krit-Tabelle,
     10-%-Regel) mit dem Regelbuch abgleichen
 
