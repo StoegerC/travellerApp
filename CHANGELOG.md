@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.73.0] – 2027-01-01
+
 ### Neu
 - **Proben direkt aus dem Attribute-Reiter würfeln** (Traveller) – ein Tipp auf einen Skill oder ein
   Attribut öffnet die Probe: Attribut wählen, Modifikator einstellen, 2W6 mit fertiger Summe.
