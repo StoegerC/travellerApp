@@ -10291,3 +10291,26 @@ body.dark-mode.red-alert th { background-color: #260a0d; color: #d0a9a7; border-
 body.dark-mode.red-alert td { border-bottom-color: #351014; }
 body.dark-mode.red-alert input:not([type="checkbox"]):not([type="range"]),
 body.dark-mode.red-alert textarea, body.dark-mode.red-alert .page-content select { background-color: #351014; border-color: #75292e; }
+
+/* ===== GEFECHTSSTAND: RAKETEN + PROTOKOLL ===== */
+.gb-impact { border-color: #b3261e; border-width: 2px; }
+.gb-eta { font-size: 14px; color: #4a52aa; }
+.gb-impact .gb-eta { color: #b3261e; }
+.gb-fields-2 { grid-template-columns: 1fr 1fr; }
+.gb-log { max-height: 320px; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.gb-log li { display: grid; grid-template-columns: 104px 1fr auto; gap: 2px 12px; padding: 8px 4px; border-top: 1px solid #dcdcf0; font-size: 14px; color: #2b2e55; overflow-wrap: anywhere; }
+.gb-log li:first-child { border-top: none; }
+.gb-log-when { font-size: 13px; font-weight: 600; color: #4a52aa; }
+@media (max-width: 600px) {
+  .gb-log li { grid-template-columns: 1fr auto; }
+  .gb-log li > span:nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+}
+body.dark-mode .gb-log li { border-color: #2c3050; color: #dde0f5; }
+body.dark-mode .gb-log-when, body.dark-mode .gb-eta { color: #a0a8f0; }
+body.red-alert .gb-log li { border-color: #ecc0bb; color: #4a1512; }
+body.red-alert .gb-log-when, body.red-alert .gb-eta { color: #a31d16; }
+body.red-alert .gb-impact { border-color: #b3261e; }
+body.red-alert .gb-dialog .btn-primary { background: #a31d16; }
+body.dark-mode.red-alert .gb-log li { border-color: #54191d; color: #ffe3e0; }
+body.dark-mode.red-alert .gb-log-when, body.dark-mode.red-alert .gb-eta { color: #ff9a92; }
+body.dark-mode.red-alert .gb-impact { border-color: #ff8a82; }

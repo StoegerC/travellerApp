@@ -225,6 +225,8 @@ class Character {
       critNotes:        (raw.critNotes && typeof raw.critNotes === 'object') ? raw.critNotes : {},
       fieldTs:          (raw.fieldTs && typeof raw.fieldTs === 'object') ? raw.fieldTs : {},
       battle:           (raw.battle && typeof raw.battle === 'object') ? raw.battle : {},
+      battleLog:        Character._withSyncFields(raw.battleLog),
+      salvos:           Character._withSyncFields(raw.salvos),
       crewRoles:        (raw.crewRoles && typeof raw.crewRoles === 'object') ? raw.crewRoles : {},
       crewPositions:    Array.isArray(raw.crewPositions)    ? raw.crewPositions    : [],
       operatingCost:    parseInt(raw.operatingCost)     || 0,

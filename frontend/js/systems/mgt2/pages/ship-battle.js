@@ -4,10 +4,12 @@
  *
  * Arbeitet auf denselben Feldern wie Status/Krit. Treffer/Bewaffnung
  * (hullCurrent, critHits, weapons[]), eigene Daten liegen in ship.battle:
- *   turn       { round, phase } | fehlt = kein Gefecht
+ *   turn       { id, round, phase } | fehlt = kein Gefecht
  *   range      0–6, rangeDm number[7] | fehlt = Vorgabe
  *   thrustMove, thrustEvade, aidDm, leadDm, ewDm   gelten für die laufende Runde
  *   sensorLock boolean
+ * ship.salvos[] sind Raketen im Flug (impact = Runde des Einschlags),
+ * ship.battleLog[] das Protokoll; beide tragen die battleId aus turn.id.
  * Jeder Schlüssel wird beim Abgleich einzeln gemerged (SyncMerge.stampShip),
  * darum können mehrere Spieler gleichzeitig ihre Station bedienen.
  */
@@ -15,6 +17,8 @@ const ShipBattle = {
   _RANGES: ['Anliegend', 'Nah', 'Kurz', 'Mittel', 'Weit', 'Sehr weit', 'Entfernt'],
   // Vorgabewerte, noch nicht mit dem Regelbuch abgeglichen → im Tab anpassbar
   _RANGE_DM: [0, 0, 1, 0, -2, -4, -6],
+  // Flugzeit von Raketen in Runden je Entfernung, ebenfalls nur Vorgabe
+  _FLIGHT: [1, 1, 1, 1, 2, 4, 8],
   _CRIT_LOCATION: {
     2: 'sensors', 3: 'power-plant', 4: 'fuel', 5: 'weapons', 6: 'armour', 7: 'hull',
     8: 'm-drive', 9: 'cargo', 10: 'j-drive', 11: 'crew', 12: 'bridge',
@@ -74,6 +78,15 @@ const ShipBattle = {
     return Array.isArray(own) && own.length === 7 ? own : this._RANGE_DM;
   },
 
+  _isLauncher(w) { return /rakete|missile|torpedo/i.test(`${w.name || ''} ${w.traits || ''}`); },
+  _hasMag(w) { return w.ammoMax != null && w.ammoMax !== ''; },
+
+  // Protokoll/Salven des laufenden Gefechts
+  _current(ship, list) {
+    const id = ship.battle?.turn?.id || '';
+    return ship.battle?.turn ? (ship[list] || []).filter(e => !e._deleted && (e.battleId || '') === id) : [];
+  },
+
   _attackParts(ship, w, char) {
     const skillName = ['bay', 'spinal'].includes(w.type) ? 'Gunner: Capital' : 'Gunner: Turret';
     const parts = [
@@ -82,7 +95,7 @@ const ShipBattle = {
     ];
     if (parseInt(w.dm)) parts.push(['Waffe', parseInt(w.dm)]);
     // Waffen mit Reichweite „Spezial“ (z.B. Raketen) kennen keinen Entfernungs-DM
-    if (!/spe[zc]ial/i.test(w.range || '')) parts.push(['Entfernung', this._rangeDm(ship)[this._range(ship)]]);
+    if (!this._isLauncher(w) && !/spe[zc]ial/i.test(w.range || '')) parts.push(['Entfernung', this._rangeDm(ship)[this._range(ship)]]);
     if (this._val(ship, 'aidDm'))  parts.push(['Pilot', this._val(ship, 'aidDm')]);
     if (this._val(ship, 'leadDm')) parts.push(['Führung', this._val(ship, 'leadDm')]);
     if (this._otherDm) parts.push(['Weitere', this._otherDm]);
@@ -189,9 +202,40 @@ const ShipBattle = {
             <button class="gb-range${i === this._range(ship) ? ' active' : ''}" data-act="range:${i}" aria-pressed="${i === this._range(ship)}">
               ${r}<small>${this._fmt(this._rangeDm(ship)[i])}</small></button>`).join('')}</div>
         </div>
+        ${this._renderSalvos(ship)}
         <div class="gb-panel">${this._renderStations(ship, char)}</div>
       </div>
-    </div></div>`;
+    </div>${this._renderLog(ship)}</div>`;
+  },
+
+  _renderSalvos(ship) {
+    const salvos = this._current(ship, 'salvos').sort((a, b) => a.impact - b.impact);
+    if (!salvos.length) return '';
+    return `<div class="gb-panel"><h3 class="gb-title">Raketen im Flug</h3>${salvos.map(s => {
+      const left = s.impact - ship.battle.turn.round;
+      const w    = this._weapon(ship, s.weaponId);
+      const id   = this._esc(s.id);
+      return `<div class="gb-weapon${left <= 0 ? ' gb-impact' : ''}">
+        <div class="gb-head"><h4>${s.count} × ${this._esc(s.name)}</h4>
+          <b class="gb-eta">${left <= 0 ? 'Einschlag jetzt' : left === 1 ? 'Einschlag nächste Runde' : `Einschlag in ${left} Runden`}</b></div>
+        <div class="gb-row">
+          ${left <= 0 && w ? `<button class="gb-btn gb-btn-primary" data-act="salvo-attack:${id}">Angriff würfeln</button>
+            <button class="gb-btn" data-act="salvo-damage:${id}"${this._parseDamage(w.damage) ? '' : ' disabled'}>Schaden ${this._esc(w.damage || '–')}</button>` : ''}
+          <button class="gb-btn" data-act="salvo-done:${id}">${left <= 0 ? 'Erledigt' : 'Entfernen'}</button>
+        </div>${this._renderRoll(s.id)}</div>`;
+    }).join('')}</div>`;
+  },
+
+  _logSorted(ship) { return this._current(ship, 'battleLog').sort((a, b) => a.createdAt - b.createdAt); },
+
+  _renderLog(ship) {
+    if (!ship.battle?.turn) return '';
+    // Das Ergebnis eines laufenden Wurfs nicht vor den Würfeln verraten
+    const log = this._logSorted(ship).filter(e => !(this._roll?.rolling && e.id === this._lastLogId)).reverse();
+    return `<div class="gb-panel"><h3 class="gb-title">Gefechtsprotokoll</h3>
+      ${log.length ? `<ol class="gb-log">${log.map(e => `<li><span class="gb-log-when">R${e.round} ${this._PHASES[e.phase] || ''}</span>
+        <span>${this._esc(e.text)}</span><span class="gb-hint">${this._esc(e.by)}</span></li>`).join('')}</ol>`
+      : '<p class="gb-hint">Treffer, Würfe und Manöver erscheinen hier von selbst.</p>'}</div>`;
   },
 
   _renderTurn(ship) {
@@ -342,16 +386,17 @@ const ShipBattle = {
   _renderWeapon(ship, w, char) {
     const parts  = this._attackParts(ship, w, char);
     const dmg    = this._parseDamage(w.damage);
-    const hasMag = w.ammoMax != null && w.ammoMax !== '';
+    const hasMag = this._hasMag(w);
     const ammo   = parseInt(w.ammo) || 0;
     const id     = this._esc(w.id);
+    const launch = this._isLauncher(w) && !!ship.battle?.turn;
     return `<div class="gb-weapon">
       <div class="gb-head"><h4>${this._esc(w.name || '–')}</h4><span class="gb-dm">DM ${this._fmt(this._sum(parts))}</span></div>
       <div class="gb-parts">${parts.map(p => `<span>${this._esc(p[0])} <b>${this._fmt(p[1])}</b></span>`).join('')}
         ${this._hasBonusDie(ship) ? `<span>${ship.battle?.sensorLock ? 'Sensor Lock: ' : ''}3 Würfel, beste 2</span>` : ''}${w.range ? `<span>Reichweite ${this._esc(w.range)}</span>` : ''}${w.traits ? `<span>${this._esc(w.traits)}</span>` : ''}</div>
       <div class="gb-row">
-        <button class="gb-btn gb-btn-primary" data-act="attack:${id}"${hasMag && ammo < 1 ? ' disabled' : ''}>Angriff würfeln</button>
-        <button class="gb-btn" data-act="damage:${id}"${dmg ? '' : ' disabled'}>Schaden ${this._esc(w.damage || '–')}</button>
+        <button class="gb-btn gb-btn-primary" data-act="${launch ? 'launch' : 'attack'}:${id}"${hasMag && ammo < 1 ? ' disabled' : ''}>${launch ? 'Salve starten' : 'Angriff würfeln'}</button>
+        ${launch ? '' : `<button class="gb-btn" data-act="damage:${id}"${dmg ? '' : ' disabled'}>Schaden ${this._esc(w.damage || '–')}</button>`}
         ${hasMag ? `<span class="gb-step"><span>Munition</span>
           <button class="gb-btn" data-act="ammo:${id}:-1" aria-label="Munition verringern">−</button>
           <b>${ammo}</b><small>/ ${this._esc(w.ammoMax)}</small>
@@ -385,24 +430,56 @@ const ShipBattle = {
 
   // Schiff bei jeder Aktion frisch nachschlagen: der Kampagnen-Poll ersetzt die
   // Objekte in char.ships. Der Snapshot macht jede Aktion einzeln rückgängig.
-  _change(fn) {
+  _change(fn, undoable = true) {
     const char = window.currentCharacter;
     const ship = char && ShipPage._ship(char);
     if (!ship) return;
-    App._takeSnapshot();
-    fn(ship);
+    if (undoable) App._takeSnapshot();
+    fn(ship, char);
     ship.updatedAt = new Date().toISOString();
     ShipPage._saveAndSync(char);
   },
 
+  // Protokollzeile, nur während eines Gefechts. keep: überlebt „Rückgängig“
+  // einer früheren Aktion (siehe App._keepCrewChanges).
+  _log(ship, text, keep = false) {
+    const turn = ship.battle?.turn;
+    if (!turn) return;
+    const now = Date.now();
+    this._lastLogId = `bl-${now}-${Math.floor(Math.random() * 1e6)}`;
+    ship.battleLog = [...(ship.battleLog || []), {
+      id: this._lastLogId, battleId: turn.id || '', round: turn.round, phase: turn.phase, text,
+      by: window.currentCharacter?.metadata?.name || 'Unbenannt', ...(keep ? { keep: true } : {}),
+      createdAt: now, updatedAt: new Date(now).toISOString(), _deleted: false, deletedAt: null,
+    }];
+  },
+  _lastLogId: null,
+
+  // Protokoll und Salven leeren; nur ein knapper Tombstone bleibt für den Abgleich
+  _clearBattleLists(ship) {
+    const now = new Date().toISOString();
+    ['battleLog', 'salvos'].forEach(k => {
+      ship[k] = (ship[k] || []).map(e => e._deleted ? e : { id: e.id, _deleted: true, deletedAt: now, updatedAt: now });
+    });
+  },
+
+  _logCrit(ship, key, before, after) {
+    if (before !== after) this._log(ship, `${this._sysLabel(key)}: ${after ? `Schadensstufe ${after}` : 'repariert'}`);
+  },
+
   _weapon(ship, id) { return (ship.weapons || []).find(w => w.id === id && !w._deleted); },
 
-  _startRoll(key, count, { dm = 0, mult = 1, dropLowest = false, label }) {
+  _startRoll(key, count, { dm = 0, mult = 1, dropLowest = false, label, what = label, change = null }) {
     if (this._roll?.rolling) return;
     const dice  = Array.from({ length: count }, () => this._d6());
     const drop  = dropLowest ? dice.indexOf(Math.min(...dice)) : -1;
     const sum   = dice.reduce((s, d, i) => s + (i === drop ? 0 : d), 0);
     const roll  = { key, dice, drop, dm, mult, total: (sum + dm) * mult, label, rolling: false };
+    // Ergebnis steht schon fest: Protokoll (und z.B. Munition) in einem Schritt
+    // speichern. Reine Würfe sind kein eigener Undo-Schritt.
+    if (change || window.currentCharacter && this.isActive(window.currentCharacter)) {
+      this._change(s => { change?.(s); this._log(s, `${what}: ${roll.total}`, !change); }, !!change);
+    }
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       this._roll = roll;
       this._refresh();
@@ -432,7 +509,7 @@ const ShipBattle = {
       case 'tab':        ShipPage._activeTab = a; App.renderCurrentPage(); break;
       case 'station':    this._station = a; this._refresh(); break;
       case 'start':
-        this._change(s => { s.battle = { ...s.battle, turn: { round: 1, phase: 0 } }; });
+        this._change(s => { s.battle = { ...s.battle, turn: { id: `gb-${Date.now()}-${Math.floor(Math.random() * 1e6)}`, round: 1, phase: 0 } }; this._clearBattleLists(s); });
         this._refresh();
         break;
       case 'next':
@@ -440,20 +517,13 @@ const ShipBattle = {
           const t = s.battle.turn;
           s.battle = t.phase < 2
             ? { ...s.battle, turn: { ...t, phase: t.phase + 1 } }
-            : { ...this._resetRound(s.battle), turn: { round: t.round + 1, phase: 0 } };
+            : { ...this._resetRound(s.battle), turn: { ...t, round: t.round + 1, phase: 0 } };
         });
         this._roll = null;
         this._refresh();
         break;
       case 'end':
-        if (!confirm('Gefecht für die ganze Crew beenden? Schäden am Schiff bleiben bestehen.')) break;
-        this._change(s => {
-          s.battle = this._resetRound(s.battle);
-          delete s.battle.turn;
-          delete s.battle.sensorLock;
-        });
-        this._roll = null;
-        this._refresh();
+        this._showEnd(ship);
         break;
       case 'step': {
         const next = this._val(ship, a) + parseInt(b);
@@ -467,23 +537,24 @@ const ShipBattle = {
         break;
       }
       case 'lock':
-        this._change(s => { s.battle = { ...s.battle, sensorLock: !s.battle?.sensorLock }; });
+        this._change(s => { s.battle = { ...s.battle, sensorLock: !s.battle?.sensorLock }; this._log(s, `Sensor Lock ${s.battle.sensorLock ? 'hergestellt' : 'verloren'}`); });
         this._refresh();
         break;
       case 'fixed':
-        this._change(s => this._setCritLevel(s, a, 0));
+        this._change(s => { this._logCrit(s, a, this._critLevel(s, a), 0); this._setCritLevel(s, a, 0); });
         this._refresh();
         break;
       case 'check': {
         const check = a.startsWith('repair-') ? this._repairCheck(char, a.slice(7)) : this._checks(ship, char)[a];
-        if (check) this._startRoll(a, 2, { dm: this._sum(check.parts), label: check.label });
+        if (check) this._startRoll(a, 2, { dm: this._sum(check.parts), label: check.label,
+          what: a.startsWith('repair-') ? `Reparaturversuch ${this._sysLabel(a.slice(7))}` : check.label });
         break;
       }
       case 'other':      this._otherDm = Math.max(-20, Math.min(20, this._otherDm + parseInt(a))); this._refresh(); break;
       case 'bonus':      this._bonusDie = !this._bonusDie; this._refresh(); break;
       case 'range':
         if (parseInt(a) === this._range(ship)) break;
-        this._change(s => { s.battle = { ...s.battle, range: parseInt(a) }; });
+        this._change(s => { s.battle = { ...s.battle, range: parseInt(a) }; this._log(s, `Entfernung: ${this._RANGES[a]}`); });
         this._refresh();
         break;
       case 'ammo':
@@ -495,15 +566,39 @@ const ShipBattle = {
         if (!w || this._roll?.rolling) break;
         const dm    = this._sum(this._attackParts(ship, w, char));
         const bonus = this._hasBonusDie(ship);
-        if (w.ammoMax != null && w.ammoMax !== '') this._changeAmmo(a, -1);
-        this._startRoll(a, bonus ? 3 : 2, { dm, dropLowest: bonus, label: 'Angriff' });
+        this._startRoll(a, bonus ? 3 : 2, { dm, dropLowest: bonus, label: 'Angriff', what: `Angriff mit ${w.name}`,
+          change: this._hasMag(w) ? s => this._addAmmo(s, a, -1) : null });
         break;
       }
       case 'damage': {
-        const dmg = this._parseDamage(this._weapon(ship, a)?.damage);
-        if (dmg) this._startRoll(a, dmg.count, { dm: dmg.mod, mult: dmg.mult, label: 'Schaden' });
+        const w   = this._weapon(ship, a);
+        const dmg = this._parseDamage(w?.damage);
+        if (dmg) this._startRoll(a, dmg.count, { dm: dmg.mod, mult: dmg.mult, label: 'Schaden', what: `Schaden mit ${w.name}` });
         break;
       }
+      case 'launch':     this._showLaunch(ship, a); break;
+      case 'salvo-attack':
+      case 'salvo-damage': {
+        const salvo = this._current(ship, 'salvos').find(x => x.id === a);
+        const w     = salvo && this._weapon(ship, salvo.weaponId);
+        if (!w) break;
+        const what = `${salvo.count} × ${salvo.name}`;
+        if (name === 'salvo-attack') {
+          const bonus = this._hasBonusDie(ship);
+          this._startRoll(a, bonus ? 3 : 2, { dm: this._sum(this._attackParts(ship, w, char)), dropLowest: bonus, label: 'Angriff', what: `Angriff ${what}` });
+        } else {
+          const dmg = this._parseDamage(w.damage);
+          if (dmg) this._startRoll(a, dmg.count, { dm: dmg.mod, mult: dmg.mult, label: 'Schaden je Rakete', what: `Schaden je Rakete, ${what}` });
+        }
+        break;
+      }
+      case 'salvo-done':
+        this._change(s => {
+          const now = new Date().toISOString();
+          s.salvos = (s.salvos || []).map(x => x.id === a ? { id: x.id, _deleted: true, deletedAt: now, updatedAt: now } : x);
+        });
+        this._refresh();
+        break;
     }
   },
 
@@ -526,13 +621,13 @@ const ShipBattle = {
     }, this._POLL_MS);
   },
 
-  _changeAmmo(id, delta) {
-    this._change(s => {
-      const w = this._weapon(s, id);
-      if (!w) return;
-      w.ammo = Math.max(0, Math.min(parseInt(w.ammoMax) || Infinity, (parseInt(w.ammo) || 0) + delta));
-      w.updatedAt = new Date().toISOString();
-    });
+  _changeAmmo(id, delta) { this._change(s => this._addAmmo(s, id, delta)); },
+
+  _addAmmo(ship, id, delta) {
+    const w = this._weapon(ship, id);
+    if (!w) return;
+    w.ammo = Math.max(0, Math.min(parseInt(w.ammoMax) || Infinity, (parseInt(w.ammo) || 0) + delta));
+    w.updatedAt = new Date().toISOString();
   },
 
   // ── Dialoge ──────────────────────────────────────────────────────────────
@@ -571,6 +666,113 @@ const ShipBattle = {
   },
   _closeDialog() {},
 
+  _showLaunch(ship, id) {
+    const w = this._weapon(ship, id);
+    if (!w) return;
+    const max = this._hasMag(w) ? parseInt(w.ammo) || 0 : 99;
+    this._dialog('Salve starten', `
+      <div class="gb-fields gb-fields-2">
+        <label>Anzahl Raketen<input id="gbSalvoCount" type="number" inputmode="numeric" min="1" max="${max}" value="1"></label>
+        <label>Flugzeit in Runden<input id="gbSalvoFlight" type="number" inputmode="numeric" min="0" max="99" value="${this._FLIGHT[this._range(ship)]}"></label>
+      </div>
+      <p class="gb-hint">Entfernung: ${this._RANGES[this._range(ship)]}. Die Flugzeit ist ein Vorschlag, passe sie an euer Regelbuch an.${this._hasMag(w) ? ` Munition: ${max}.` : ''}</p>
+      <div class="traits-actions">
+        <button class="btn-secondary" data-dlg="close">Abbrechen</button>
+        <button class="btn-primary gb-btn-default" data-dlg="launch">Starten</button>
+      </div>`,
+    (act, o) => {
+      const val = (sel, lo, hi) => Math.min(hi, Math.max(lo, parseInt(o.querySelector(sel).value) || 0));
+      const wanted = val('#gbSalvoCount', 1, 99), flight = val('#gbSalvoFlight', 0, 99);
+      this._change(s => {
+        // Waffe und Munition frisch lesen: ein Mitspieler kann inzwischen geschossen haben
+        const weapon = this._weapon(s, id), turn = s.battle?.turn;
+        if (!weapon || !turn) return;
+        const count = this._hasMag(weapon) ? Math.min(wanted, parseInt(weapon.ammo) || 0) : wanted;
+        if (!count) return;
+        if (this._hasMag(weapon)) this._addAmmo(s, id, -count);
+        const now = Date.now();
+        s.salvos = [...(s.salvos || []), {
+          id: `sv-${now}-${Math.floor(Math.random() * 1e6)}`, battleId: turn.id || '', weaponId: id, name: weapon.name,
+          count, impact: turn.round + flight, updatedAt: new Date(now).toISOString(), _deleted: false, deletedAt: null,
+        }];
+        this._log(s, `Salve gestartet: ${count} × ${weapon.name}, Einschlag in Runde ${turn.round + flight}`);
+      });
+      this._closeDialog();
+      this._refresh();
+    });
+  },
+
+  // ── Gefecht beenden ──────────────────────────────────────────────────────
+
+  _showEnd(ship) {
+    const active  = this._activeSession(window.currentCharacter);
+    const entries = this._current(ship, 'battleLog').length;
+    this._dialog('Gefecht beenden', `
+      <p>Das Gefecht endet für die ganze Crew. Schäden am Schiff bleiben bestehen.</p>
+      <p class="gb-hint">${!entries ? 'Das Protokoll ist leer.' : active
+        ? `Das Protokoll (${entries === 1 ? '1 Zeile' : `${entries} Zeilen`}) kommt ans Ende deines aktiven Journal-Eintrags „${this._esc(active.title || 'Ohne Titel')}“.`
+        : `Das Protokoll (${entries === 1 ? '1 Zeile' : `${entries} Zeilen`}) wird ein neuer Journal-Eintrag, weil keiner aktiv ist.`}</p>
+      <div class="traits-actions">
+        <button class="btn-secondary" data-dlg="close">Abbrechen</button>
+        <button class="btn-secondary${entries ? '' : ' gb-btn-default'}" data-dlg="plain">Ohne Eintrag beenden</button>
+        ${entries ? '<button class="btn-primary gb-btn-default" data-dlg="journal">Ins Journal übernehmen</button>' : ''}
+      </div>`,
+    act => {
+      const char  = window.currentCharacter;
+      this._change((s, c) => {
+        if (act === 'journal') this._writeJournal(s, c);
+        s.battle = this._resetRound(s.battle || {});
+        delete s.battle.turn;
+        delete s.battle.sensorLock;
+        this._clearBattleLists(s);
+      });
+      if (act === 'journal') {
+        if (char.campaignId) App._syncMyCampaignEntries();
+        App.showStatus('Protokoll ins Journal übernommen', 'success');
+      }
+      this._roll = null;
+      this._closeDialog();
+      this._refresh();
+    });
+  },
+
+  _activeSession(char) { return (char?.notes?.sessions || []).find(s => s.isActive && !s._deleted); },
+
+  _journalText(ship) {
+    const lines = [];
+    let round = null;
+    this._logSorted(ship).forEach(e => {
+      if (e.round !== round) { round = e.round; lines.push(...(lines.length ? [''] : []), `**Runde ${round}**`, ''); }
+      lines.push(`- ${e.by}: ${e.text}`);
+    });
+    const val = (label, cur, max) => parseInt(max) ? [`${label} ${parseInt(cur) || 0}/${parseInt(max)}`] : [];
+    const damaged = ShipPage._CRIT_SYSTEMS.filter(x => this._critLevel(ship, x.key))
+      .map(x => `${x.label} Stufe ${this._critLevel(ship, x.key)}`);
+    const state = [...val('Rumpf', ship.hullCurrent, ship.hullMax), ...val('Struktur', ship.structureCurrent, ship.structureMax), ...damaged];
+    if (state.length) lines.push('', `**Zustand danach:** ${state.join(', ')}`);
+    return lines.join('\n');
+  },
+
+  _writeJournal(ship, char) {
+    const text = this._journalText(ship);
+    const now  = new Date();
+    const iso  = now.toISOString();
+    const active = this._activeSession(char);
+    if (active) {
+      const before = active.content?.trim() ? `${active.content.trimEnd()}\n\n` : '';
+      active.content   = `${before}## Raumgefecht: ${ship.name}\n\n${text}`;
+      active.updatedAt = iso;
+      return;
+    }
+    const pad = n => String(n).padStart(2, '0');
+    char.notes.sessions.push({
+      id: 's' + now.getTime(), title: `Raumgefecht: ${ship.name}`,
+      sessionDate: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`, inGameDate: '', content: text,
+      tags: { persons: [], locations: [], quests: [], events: [] }, attachments: [],
+      isActive: false, isCampaign: false, createdAt: iso, updatedAt: iso, _deleted: false, deletedAt: null,
+    });
+  },
+
   _showHit() {
     const num  = (o, id) => Math.max(0, parseInt(o.querySelector(id).value) || 0);
     const calc = o => {
@@ -591,11 +793,16 @@ const ShipBattle = {
         <button class="btn-danger gb-btn-default" data-dlg="apply">Verbuchen</button>
       </div>`,
     (act, o) => {
-      const { ship, dmg, hull, structure, crits } = calc(o);
+      const { ship, dmg, net, hull, structure, crits } = calc(o);
       const announced = Math.min(6, num(o, '#gbHitCrit'));
       if (!dmg && !announced) { o.querySelector('#gbHitDamage').focus(); return; }
       if (hull !== ship.hullCurrent || structure !== ship.structureCurrent) {
-        this._change(s => { s.hullCurrent = hull; s.structureCurrent = structure; });
+        this._change(s => {
+          this._log(s, `Treffer: ${dmg} Schaden, nach Panzerung ${net}, Rumpf ${s.hullCurrent} → ${hull}${structure !== s.structureCurrent ? `, Struktur ${s.structureCurrent} → ${structure}` : ''}`);
+          s.hullCurrent = hull; s.structureCurrent = structure;
+        });
+      } else if (dmg && ship.battle?.turn) {
+        this._change(s => this._log(s, `Treffer: ${dmg} Schaden, von der Panzerung abgefangen`));
       }
       this._closeDialog();
       this._refresh();
@@ -638,7 +845,7 @@ const ShipBattle = {
         this._showCrit(queue, fromHull);
         return;
       }
-      if (act === 'apply') this._change(s => this._setCritLevel(s, key, after));
+      if (act === 'apply') this._change(s => { this._log(s, `Kritischer Treffer: ${this._sysLabel(key)}, Stufe ${after}`); this._setCritLevel(s, key, after); });
       this._d6Location = null;
       this._closeDialog();
       this._refresh();
@@ -663,7 +870,7 @@ const ShipBattle = {
     act => {
       this._closeDialog();
       if (act === 'note') { ShipPage._showCritNote(key); return; }
-      if (parseInt(act) !== level) this._change(s => this._setCritLevel(s, key, parseInt(act)));
+      if (parseInt(act) !== level) this._change(s => { this._logCrit(s, key, level, parseInt(act)); this._setCritLevel(s, key, parseInt(act)); });
       this._refresh();
     });
   },
