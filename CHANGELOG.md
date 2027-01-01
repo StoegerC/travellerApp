@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.67.0] – 2027-01-01
+
 ### Geändert
 - **Schiffsauswahl in der Überschrift** – das aktive Schiff wird direkt neben „Schiff“
   ausgewählt und lässt sich von jedem Sub-Tab aus wechseln, der gewählte Sub-Tab bleibt
