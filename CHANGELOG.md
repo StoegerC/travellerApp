@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.68.0] – 2027-01-01
+
 ### Neu
 - **Gefechtsstand** – neuer Sub-Tab im Schiff-Reiter für den Raumkampf:
   - Schiffszeichnung mit allen Systemen. Beschädigte Systeme färben sich ein, Antippen
