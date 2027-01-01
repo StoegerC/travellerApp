@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.69.0] – 2027-01-01
+
 ### Neu
 - **Gefechtsstand für die ganze Crew** – „Auf Gefechtsstation!“ startet ein Gefecht mit
   Runden und Phasen, das alle Mitspieler am geteilten Schiff gemeinsam sehen:
