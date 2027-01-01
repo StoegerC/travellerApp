@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.67.1] – 2027-01-01
+
 ### Behoben
 - **Gelöschte Schiffswaffen** erscheinen nicht mehr im Kampf-Reiter, ebenso wenig ein
   gelöschtes Schiff.
