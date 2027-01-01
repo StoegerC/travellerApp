@@ -68,13 +68,9 @@ const ShipPage = {
     const ships = (character.ships || []).filter(s => !s._deleted);
     const ship  = this._ship(character);
 
-    let html = `<div class="ship-page-title">
-      <h2>Schiff</h2>
-      ${ship ? `<span class="ship-name-subtitle">${this._esc(ship.name)}</span>` : ''}
-    </div>`;
+    let html = this._renderTitle(character, ships, ship);
 
     if (!ship) {
-      html += this._renderSelector(character, ships, ship);
       const hint = this._externalShips(character, ships).length
         ? 'Kein Schiff ausgewählt. Wähle oben ein geteiltes Kampagnen-Schiff oder füge über das <strong>+</strong> ein neues hinzu.'
         : 'Kein Schiff vorhanden. Füge über das <strong>+</strong> ein neues hinzu.';
@@ -97,7 +93,7 @@ const ShipPage = {
     });
     html += '</div>';
 
-    if      (this._activeTab === 'info')     html += this._renderInfo(ship, character, ships);
+    if      (this._activeTab === 'info')     html += this._renderInfo(ship, character);
     else if (this._activeTab === 'status')   html += this._renderStatus(ship);
     else if (this._activeTab === 'cargo')    html += this._renderCargo(ship);
     else if (this._activeTab === 'crits')    html += this._renderCrits(ship);
@@ -116,33 +112,33 @@ const ShipPage = {
     return campaignShips.filter(s => s.isCampaign && !s._deleted && !localIds.has(s.id));
   },
 
-  _renderSelector(character, ships, ship) {
-    const opts = ships.map(s =>
-      `<option value="${this._esc(s.id)}"${s.id === character.activeShipId ? ' selected' : ''}>${this._esc(s.name || 'Unbenannt')}</option>`
-    ).join('');
-
+  // Überschrift mit integrierter Schiffsauswahl – auf jedem Sub-Tab sichtbar
+  _renderTitle(character, ships, ship) {
     const external = this._externalShips(character, ships);
-    const extOpts = external.map(s =>
-      `<option value="ext:${this._esc(s.id)}">🏕 ${this._esc(s.name || 'Unbenannt')} (Kampagne)</option>`
-    ).join('');
+    // Ohne aktives Schiff ein Platzhalter: sonst wäre ein einzelnes
+    // Kampagnen-Schiff schon vorausgewählt und löste nie ein change aus.
+    const opts = [
+      ship ? '' : `<option value="" selected>${ships.length || external.length ? '– Schiff wählen –' : '– Kein Schiff –'}</option>`,
+      ...ships.map(s =>
+        `<option value="${this._esc(s.id)}"${s.id === ship?.id ? ' selected' : ''}>${this._esc(s.name || 'Unbenannt')}</option>`),
+      ...external.map(s =>
+        `<option value="ext:${this._esc(s.id)}">🏕 ${this._esc(s.name || 'Unbenannt')} (Kampagne)</option>`),
+    ].join('');
 
-    const inCampaign = !!character.campaignId;
-    const campaignBadge = ship && inCampaign
-      ? `<button class="ship-campaign-toggle${ship.isCampaign ? ' on' : ''}" id="shipCampaignToggle">
-           ${ship.isCampaign ? '🏕 Geteilt' : '🔒 Privat'}
-         </button>`
-      : '';
+    return `<div class="ship-page-title">
+      <h2>Schiff</h2>
+      <select class="ship-title-select" id="shipSelect" aria-label="Schiff auswählen"${!ships.length && !external.length ? ' disabled' : ''}>${opts}</select>
+      <button id="shipNewBtn" class="ship-title-add" title="Neues Schiff" aria-label="Neues Schiff">＋</button>
+    </div>`;
+  },
 
-    return `<div class="ship-selector-bar">
-      <select class="ship-selector-select" id="shipSelect"${!ships.length && !external.length ? ' disabled' : ''}>
-        ${ships.length ? opts : (external.length ? '' : '<option value="">– Kein Schiff –</option>')}
-        ${extOpts}
-      </select>
-      <div class="ship-selector-btns">
-        <button id="shipNewBtn" class="btn-success ship-sel-btn" title="Neues Schiff">＋</button>
-        ${ship ? `<button id="shipDelBtn" class="btn-danger ship-sel-btn" title="Schiff löschen">✕</button>` : ''}
-        ${campaignBadge}
-      </div>
+  // Freigabe und Löschen betreffen das einzelne Schiff → nur in der Übersicht
+  _renderManageRow(character, ship) {
+    return `<div class="ship-manage-row">
+      ${character.campaignId
+        ? `<button class="ship-campaign-toggle${ship.isCampaign ? ' on' : ''}" id="shipCampaignToggle">${ship.isCampaign ? '🏕 Geteilt' : '🔒 Privat'}</button>`
+        : ''}
+      <button id="shipDelBtn" class="ship-del-btn">✕ Schiff löschen</button>
     </div>`;
   },
 
@@ -210,12 +206,12 @@ const ShipPage = {
       </div>`;
   },
 
-  _renderInfo(ship, character, ships) {
-    const selector = this._renderSelector(character, ships, ship);
+  _renderInfo(ship, character) {
+    const manage = this._renderManageRow(character, ship);
     const imgWidget = this._shipImgWidget(ship);
 
     if (App.editMode) {
-      return selector + `<div class="ship-section">
+      return `<div class="ship-section">
         <div class="ship-info-layout">
           ${imgWidget}
           <div class="ship-info-fields">
@@ -255,6 +251,7 @@ const ShipPage = {
         <span class="md-hint">**fett** · *kursiv* · # Überschrift · - Liste · | Tabelle |</span>
 
         ${this._shipAttachmentsWidget(ship)}
+      ${manage}
       </div>`;
     }
 
@@ -263,7 +260,7 @@ const ShipPage = {
       ? `<div class="ship-info-row"><span class="ship-info-lbl">${lbl}</span><span class="ship-info-val">${this._esc(String(val))}</span></div>`
       : '';
 
-    return selector + `<div class="ship-section">
+    return `<div class="ship-section">
       <div class="ship-info-layout">
         ${imgWidget}
         <div class="ship-info-fields">
@@ -287,6 +284,7 @@ const ShipPage = {
 
       ${ship.notes ? `<h3 class="ship-section-title">Notizen</h3><div class="ship-notes-view md-content">${Md.render(ship.notes)}</div>` : ''}
       ${this._shipAttachmentsWidget(ship)}
+      ${manage}
     </div>`;
   },
 
@@ -1209,10 +1207,17 @@ const ShipPage = {
       App.renderCurrentPage();
     });
 
+    // Umbenennen in der Übersicht sofort in der Überschrift zeigen
+    document.getElementById('si-name')?.addEventListener('input', e => {
+      const opt = document.getElementById('shipSelect')?.selectedOptions[0];
+      if (opt) opt.textContent = e.target.value.trim() || 'Unbenannt';
+    });
+
     // Neues Schiff
     document.getElementById('shipNewBtn')?.addEventListener('click', () => {
       const name = window.prompt('Name des neuen Schiffes:', 'Neues Schiff');
       if (name === null) return;
+      this.save(char); // offene Eingaben des bisherigen Schiffs sichern
       const now  = new Date().toISOString();
       const ship = Character._migrateShip({ name: name.trim() || 'Neues Schiff', createdAt: now, updatedAt: now });
       ship.isCampaign = !!char.campaignId;
@@ -1242,11 +1247,17 @@ const ShipPage = {
     document.getElementById('shipCampaignToggle')?.addEventListener('click', () => {
       const ship = this._ship(char);
       if (!ship) return;
+      this.save(char);
       ship.isCampaign = !ship.isCampaign;
       ship.updatedAt  = new Date().toISOString();
       this._saveAndSync(char);
       App.renderCurrentPage();
     });
+
+    // Aktiven Sub-Tab in der (am Smartphone scrollbaren) Leiste sichtbar halten
+    const strip = document.querySelector('.ship-subtabs');
+    const activeTab = strip?.querySelector('.ship-subtab.active');
+    if (activeTab) strip.scrollLeft = activeTab.offsetLeft - strip.offsetLeft - (strip.clientWidth - activeTab.offsetWidth) / 2;
 
     // Sub-Tab wechseln
     document.querySelectorAll('.ship-subtab').forEach(btn => {
