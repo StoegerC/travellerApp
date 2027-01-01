@@ -7,6 +7,23 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+### Neu
+- **Ausrüstung per Formular bearbeiten** (Traveller) – ein Tipp auf den Namen öffnet alle Werte
+  mit großen Feldern, samt Bild und Beschreibung. „+ Hinzufügen“ ist jederzeit erreichbar, der
+  Bearbeitungsmodus wird dafür nicht mehr gebraucht. „Details“ zeigt alle Werte auf einen Blick.
+- **Suche über die ganze Ausrüstung** (Traveller) – findet Namen, Traits und Beschreibungen.
+- **Menge direkt in der Liste ändern** (Traveller) – Plus und Minus bei „Sonstiges“.
+- „Rückgängig“ nimmt An- und Ablegen, Munition und Mengen einzeln zurück.
+
+### Behoben
+- Beim Löschen einer Zeile im Bearbeitungsmodus wandern Bild und Beschreibung nicht mehr zum
+  nächsten Gegenstand.
+- Neue Zeilen bei Fernkampfwaffen und Rüstungen haben wieder die richtigen Spalten.
+- „Details“ funktioniert auch bei gerade angelegten Zeilen.
+- Beim Anlegen einer neuen Rüstung bleiben nicht mehr zwei nicht stapelbare gleichzeitig aktiv.
+- Die Menge 0 bleibt erhalten und springt nicht mehr auf 1.
+- Auf dem Handy verrutscht die Ausrüstungsseite nicht mehr seitlich.
+
 ---
 
 ## [3.71.0] – 2027-01-01
