@@ -10090,3 +10090,44 @@ body.dark-mode .tf-sheet-sort { border-color: #3a3f6b; }
 body.dark-mode .tf-sheet-sort.is-active { background: #262b4d; border-color: #667eea; color: #c7d0ff; }
 body.dark-mode .tf-sheet-val, body.dark-mode .tf-sheet-reset { color: #9ea3c4; }
 body.dark-mode .tf-sheet-val.is-active { color: #a9b6ff; }
+
+/* ===== HEADER: SMARTPHONE ===== */
+/* Nur Symbole, Logo mit Versionsnummer darunter – so passen alle Buttons
+   (auch der PDF-Knopf bei Delta Green) in eine Zeile. */
+@media (max-width: 767px) {
+  .header-top { gap: 8px; }
+  .header-brand { flex-direction: column; gap: 2px; min-width: 0; }
+  .header-title { align-items: center; }
+  #headerBannerLabel, .header .char-name-display, .header-actions .btn-label-text { display: none; }
+  .header h1 { font-size: 9px; letter-spacing: 0; line-height: 1; }
+  .app-version { letter-spacing: 0; opacity: 0.6; }
+  .header-actions { position: relative; gap: 4px; }
+  .header-actions > button {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; min-width: 0; min-height: 0; padding: 0; flex-shrink: 1;
+    font-size: 16px;
+  }
+  .header-actions > .btn-edit { font-size: 18px; }
+  /* Meldungen („Gespeichert …“) als Einblendung statt in der Button-Zeile */
+  .header-actions .status {
+    position: fixed; top: calc(68px + env(safe-area-inset-top)); right: 10px; z-index: 1100;
+    max-width: calc(100vw - 20px); padding: 8px 14px; border-radius: 18px;
+    background: #1a1a2e; border: 1px solid #3a3f6b; white-space: normal; pointer-events: none;
+  }
+  .header-actions .status:empty { display: none; }
+  /* Sync-Anzeige als farbiger Punkt am Cloud-Knopf (Text bleibt für Screenreader) */
+  .header-sync-status {
+    position: absolute; top: 0; left: 0; z-index: 1; pointer-events: none;
+    width: 14px; height: 14px; padding: 0; overflow: hidden; border: 2px solid #1a1a2e;
+    font-size: 0; color: transparent;
+  }
+  .header-sync-status--idle    { background: #9fa8da; }
+  .header-sync-status--syncing { background: #ffca28; }
+  .header-sync-status--pending { background: #fb8c00; }
+  .header-sync-status--ok      { background: #43a047; }
+  .header-sync-status--error   { background: #e53935; }
+}
+@media (max-width: 359px) {
+  .header-actions { gap: 2px; }
+  .header-actions > button { width: 40px; }
+}

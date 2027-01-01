@@ -191,8 +191,6 @@ UI / UX
     metadata.js (ohne App-Chrome wie Charakter-Selektor/Sync/Export-Knopf) und
     equipment.js (alle vier Kategorien statt nur des aktiven Sub-Tabs).
 [ ] Timeline-Ansicht: Sessions chronologisch als Zeitstrahl
-[ ] Header bei 375px: Buttons rechts werden abgeschnitten ("Bearbei…"),
-    unabhängig vom Journal — gefunden beim Logbuch-Redesign.
 
 TRAVELLER
 [ERLEDIGT] Schiff Bild größer + zusätzliche Bilder (analog zum Charakter

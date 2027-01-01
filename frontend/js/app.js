@@ -961,11 +961,13 @@ const App = {
     btn.style.display = '';
 
     if (this.editMode) {
-      btn.textContent = '✓ Fertig';
+      btn.innerHTML = '<span class="btn-icon-sym">✓</span><span class="btn-label-text"> Fertig</span>';
+      btn.setAttribute('aria-label', 'Fertig');
       btn.title = `Fertig – speichern (${this._isApple ? '⌘E' : 'Strg+E'})`;
       btn.classList.add('active');
     } else {
-      btn.textContent = '✎ Bearbeiten';
+      btn.innerHTML = '<span class="btn-icon-sym">✎</span><span class="btn-label-text"> Bearbeiten</span>';
+      btn.setAttribute('aria-label', 'Bearbeiten');
       btn.title = 'Bearbeiten (E)';
       btn.classList.remove('active');
     }
