@@ -9,6 +9,38 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ---
 
+## [3.73.0] – 2027-01-01
+
+### Neu
+- **Proben direkt aus dem Attribute-Reiter würfeln** (Traveller) – ein Tipp auf einen Skill oder ein
+  Attribut öffnet die Probe: Attribut wählen, Modifikator einstellen, 2W6 mit fertiger Summe.
+  Ungelernte Skills zählen −3, Jack-of-All-Trades mildert das ab.
+- **Eigene Skills umbenennen und löschen** (Traveller) – im Bearbeitungsmodus über das ✎ am Skill.
+
+### Geändert
+- **Attribute-Reiter neu aufgeteilt** (Traveller) – Attribute als Kacheln mit großem DM, geschwächte
+  Werte sind farbig. Gelernte Skills stehen oben, ungelernte sind eingeklappt und über die Suche
+  erreichbar. Die Weiterbildung steht am Tablet daneben.
+- Skill-Level werden mit Plus und Minus geändert, „–“ heißt ungelernt (Traveller).
+- „+ Training“ ist ohne Bearbeitungsmodus erreichbar, Training lässt sich rückgängig machen (Traveller).
+- Wird ein Attributwert geändert, zieht „Aktuell“ mit, solange das Attribut nicht geschwächt ist (Traveller).
+
+### Behoben
+- **Skill-Level konnten auf den falschen Skill rutschen**, wenn während des Bearbeitens ein Skill
+  vom zweiten Gerät dazukam.
+- **Skill-Änderungen von einem anderen Gerät gingen beim Sync verloren** – der Zeitstempel der Skills
+  wurde bei jedem Laden verworfen, dadurch gewann immer der lokale Stand.
+- „+ Skill“ verwarf gerade getippte Eingaben.
+- Ein geleertes Skill-Feld machte den Skill zu Level 0, ein geleertes Attribut sprang auf 6.
+- Training abschließen: ein neuer Skill wird jetzt angelegt, ein höheres Level nicht mehr gesenkt,
+  und ein leeres Ziel-Level ergibt kein „NaN“ mehr.
+- „+ Wochen“ schaltete die ganze App in den Bearbeitungsmodus; „−“ nahm den ganzen letzten Eintrag
+  statt einer Woche weg.
+- Skill-Maximum rechnet mit 3 × (INT + EDU) statt mit den DMs.
+- Am Handy lief die Skill-Liste rechts aus dem Bild; alle Tasten sind mindestens 44 px groß.
+
+---
+
 ## [3.72.0] – 2027-01-01
 
 ### Neu
