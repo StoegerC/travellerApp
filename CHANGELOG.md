@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.75.0] – 2027-01-01
+
 ### Neu
 - **Modifikatoren zum Antippen** (Traveller) – im Kampf-Reiter Entfernung, Zielen, Laservisier,
   Deckung, liegendes und bewegtes Ziel wählen, der Angriffs-DM rechnet mit. Zielen gilt für den
