@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.70.0] – 2027-01-01
+
 ### Neu
 - **Raketen mit Flugzeit** im Gefechtsstand – Raketen- und Torpedowerfer starten eine Salve mit
   Anzahl und Flugzeit. Alle sehen den Countdown, beim Einschlag erscheinen die Würfeltasten.
