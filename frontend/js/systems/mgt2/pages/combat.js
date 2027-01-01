@@ -330,8 +330,7 @@ const CombatPage = {
   // ── Schiffskampf ──────────────────────────────────────────────────────────
 
   _renderShipCombat(character) {
-    if (!character.activeShipId) return '';
-    const ship = (character.ships || []).find(s => s.id === character.activeShipId);
+    const ship = ShipPage._ship(character);
     if (!ship) return '';
 
     const roles = (ship.crewRoles || {})[character.id]?.roles || [];
@@ -357,7 +356,7 @@ const CombatPage = {
     }
 
     if (roles.includes('Schütze')) {
-      const weapons = (ship.weapons || []);
+      const weapons = (ship.weapons || []).filter(w => !w._deleted);
       const wRows = weapons.length
         ? weapons.map((w, i) => {
             const hasMag = w.ammoMax != null && w.ammoMax !== '';
@@ -602,7 +601,7 @@ const CombatPage = {
     document.querySelectorAll('.ship-combat-section .ship-crit-box').forEach(btn => {
       btn.addEventListener('click', () => {
         const char = window.currentCharacter;
-        const ship = (char.ships||[]).find(s => s.id === char.activeShipId);
+        const ship = ShipPage._ship(char);
         if (!ship) return;
         const sys = btn.dataset.sys;
         const lvl = parseInt(btn.dataset.lvl);
@@ -619,11 +618,11 @@ const CombatPage = {
     document.querySelectorAll('.ship-combat-section .ship-ammo-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const char = window.currentCharacter;
-        const ship = (char.ships||[]).find(s => s.id === char.activeShipId);
+        const ship = ShipPage._ship(char);
         if (!ship) return;
         const idx   = parseInt(btn.dataset.idx);
         const delta = parseInt(btn.dataset.delta);
-        const w     = ship.weapons[idx];
+        const w     = (ship.weapons || []).filter(x => !x._deleted)[idx];
         if (!w) return;
         w.ammo = Math.max(0, Math.min(parseInt(w.ammoMax)||Infinity, (parseInt(w.ammo)||0) + delta));
         const disp = document.querySelector(`.ship-combat-section .ship-ammo-disp[data-idx="${idx}"]`);

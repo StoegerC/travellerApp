@@ -11,6 +11,10 @@ CODE-QUALITÄT
     (verhaltensändernd, nur im Browser testbar). Nächster risikoarmer
     Mixin-Kandidat: das Tag-Picker-System (_tagPicker/_attachTagPicker/_removeTag).
 [ ] ship.js (1.548 Zeilen) beobachten
+[ ] Schiffsfracht: save() ordnet Zeilen nach Position zu und verwirft alte
+    Lösch-Vermerke (gleiches Muster wie der behobene Waffen-Fehler)
+[ ] Schiffskampf: Munition und kritische Treffer aus dem Kampf-Reiter setzen kein
+    updatedAt und stoßen keinen Kampagnen-Sync an (anders als im Schiff-Reiter)
 
 KAMPAGNE
 [ ] Entfernen propagiert via Sync (entferntes Gerät erkennt Ausschluss beim Poll)
