@@ -1,4 +1,4 @@
-const CACHE = 'traveller-v3.67.1';
+const CACHE = 'traveller-v3.68.0';
 
 const ASSETS = [
   './',
@@ -39,6 +39,7 @@ const ASSETS = [
   './js/systems/mgt2/data/skills.js',
   './js/systems/mgt2/pages/attributes.js',
   './js/systems/mgt2/pages/ship.js',
+  './js/systems/mgt2/pages/ship-battle.js',
   './js/systems/mgt2/pages/career.js',
   './js/systems/mgt2/pages/notes-travellermap.js',
   './js/systems/mgt2/pages/karte.js',
