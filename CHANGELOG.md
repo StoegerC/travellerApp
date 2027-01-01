@@ -15,13 +15,15 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
   wirkungslos). Auf dem Smartphone werden UWP und Erstellt ausgeblendet.
 
 ### Hinzugefügt
-- **Orte: Filter direkt in den Spaltenköpfen** – Sektor, Status und 🏕 (Kampagne) haben
-  neben der Sortierung einen Trichter-Knopf, der eine Auswahl öffnet (z.B. ein Sektor aus
-  den eingetragenen Orten, „In der Kampagne / Nicht in der Kampagne“). Aktive Filter sind
-  am hervorgehobenen Trichter und als Chips über der Tabelle zu sehen und dort einzeln
-  oder gesammelt entfernbar. Filter bleiben beim Umsortieren erhalten, Orte von
-  Mitspielern werden mitgefiltert; passt nichts, erscheint ein Hinweis. Ersetzt das
-  bisherige Status-Auswahlfeld.
+- **Orte: Filter in jeder Spalte** – jeder Spaltenkopf der Orte-Tabelle hat neben der
+  Sortierung einen Trichter-Knopf. Auswahl-Filter: Kartenverknüpfung (verknüpft / nicht
+  verknüpft), Sektor (aus den eingetragenen Orten), Status, Kampagne (in / nicht in der
+  Kampagne). Text-Filter mit Live-Suche („enthält …“): Name, In-Game, UWP, Erstellt – bei
+  In-Game und UWP zusätzlich „nur ausgefüllt / nur leer“. Aktive Filter sind am
+  hervorgehobenen Trichter und als Chips über der Tabelle zu sehen und dort einzeln oder
+  gesammelt entfernbar. Filter bleiben beim Umsortieren erhalten, Orte von Mitspielern
+  werden mitgefiltert; passt nichts, erscheint ein Hinweis. Ersetzt das bisherige
+  Suchfeld und das Status-Auswahlfeld über der Tabelle.
 
 ---
 
