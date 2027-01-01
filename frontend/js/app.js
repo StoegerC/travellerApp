@@ -4,7 +4,7 @@
 // Laufende App-Version — wird von scripts/bump-version.js mitgebumpt.
 // Genutzt vom Import-Versionswächter (Multi-System Phase 0): JSON-Exporte
 // können ein _minAppVersion tragen, das der Import hiergegen prüft.
-const APP_VERSION = '3.66.0';
+const APP_VERSION = '3.66.1';
 
 const App = {
   currentCharacter: null,
@@ -961,11 +961,13 @@ const App = {
     btn.style.display = '';
 
     if (this.editMode) {
-      btn.textContent = '✓ Fertig';
+      btn.innerHTML = '<span class="btn-icon-sym">✓</span><span class="btn-label-text"> Fertig</span>';
+      btn.setAttribute('aria-label', 'Fertig');
       btn.title = `Fertig – speichern (${this._isApple ? '⌘E' : 'Strg+E'})`;
       btn.classList.add('active');
     } else {
-      btn.textContent = '✎ Bearbeiten';
+      btn.innerHTML = '<span class="btn-icon-sym">✎</span><span class="btn-label-text"> Bearbeiten</span>';
+      btn.setAttribute('aria-label', 'Bearbeiten');
       btn.title = 'Bearbeiten (E)';
       btn.classList.remove('active');
     }

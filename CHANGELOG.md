@@ -9,6 +9,17 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ---
 
+## [3.66.1] – 2027-01-01
+
+### Behoben
+- **Abgeschnittene Header-Buttons auf dem Smartphone** – unter 768 px zeigen die Buttons
+  nur noch Symbole (44 px groß) und passen ab 320 px Breite vollständig in eine Zeile. Der
+  Schriftzug entfällt dort, die Versionsnummer steht unter dem Logo. Der Sync-Status
+  erscheint als farbiger Punkt am Cloud-Knopf, kurze Meldungen werden unter dem Header
+  eingeblendet, statt die Buttons zu verschieben.
+
+---
+
 ## [3.66.0] – 2027-01-01
 
 ### Geändert
