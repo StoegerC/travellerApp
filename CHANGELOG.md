@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.76.0] – 2027-01-02
+
 ### Neu
 - **Traglast** (Traveller) – der Ausrüstungs-Reiter zählt das Gewicht am Körper zusammen und
   vergleicht es mit STR + END + Athletics (Strength, Endurance). Darüber gibt es DM −2 auf Angriffe
