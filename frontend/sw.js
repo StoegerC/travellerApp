@@ -37,6 +37,7 @@ const ASSETS = [
   './js/systems/mgt2/calendar.js',
   './js/systems/mgt2/manifest.js',
   './js/systems/mgt2/data/skills.js',
+  './js/systems/mgt2/data/encumbrance.js',
   './js/systems/mgt2/pages/attributes.js',
   './js/systems/mgt2/pages/ship.js',
   './js/systems/mgt2/pages/ship-battle.js',

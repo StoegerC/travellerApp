@@ -101,6 +101,8 @@ const CombatPage = {
     if (item.type !== 'melee') parts.push(...this._rangedParts(item));
     const bulky = this._bulkyDm(item, character);
     if (bulky) parts.push(['Bulky', bulky]);
+    const load = Encumbrance.dm(character);
+    if (load) parts.push(['Traglast', load]);
     if (this._reactions) parts.push(['Reaktionen', -this._reactions]);
     if (this._otherDm) parts.push(['Weitere', this._otherDm]);
     return parts;
@@ -307,7 +309,7 @@ const CombatPage = {
     const item   = group.items.find(e => e.equipped);
     const select = `<select class="kb-select" data-kind="${group.id}" aria-label="${group.label}swaffe">
       <option value="">${item ? 'Keine Waffe' : `${group.label}: Waffe wählen`}</option>
-      ${group.items.map(e => `<option value="${this._esc(this._key(e))}"${e === item ? ' selected' : ''}>${this._esc(e.name || '–')}</option>`).join('')}</select>`;
+      ${group.items.map(e => `<option value="${this._esc(this._key(e))}"${e === item ? ' selected' : ''}>${this._esc(e.name || '–')}${Encumbrance.locationOf(e) === 'body' ? '' : ` (${Encumbrance.LOCATIONS[e.location]})`}</option>`).join('')}</select>`;
     if (!item) return `<div class="gb-weapon">${select}</div>`;
 
     const key    = this._esc(this._key(item));
@@ -505,7 +507,10 @@ const CombatPage = {
     const now  = new Date().toISOString();
     this._change(c => this._items(c).filter(kind.owns).forEach(e => {
       const on = this._key(e) === key;
-      if (!!e.equipped !== on) { e.equipped = on; e.updatedAt = now; }
+      if (!!e.equipped === on) return;
+      e.equipped  = on;
+      e.updatedAt = now;
+      if (on && e.location) e.location = 'body'; // wer sie benutzt, hat sie dabei
     }));
   },
 

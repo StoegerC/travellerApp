@@ -7,6 +7,14 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+### Neu
+- **Traglast** (Traveller) – der Ausrüstungs-Reiter zählt das Gewicht am Körper zusammen und
+  vergleicht es mit STR + END + Athletics (Strength, Endurance). Darüber gibt es DM −2 auf Angriffe
+  und auf Proben mit STR, DEX oder END. Sonstiges zählt Gewicht je Stück mal Menge.
+- **Lagerort je Gegenstand** (Traveller) – am Körper, Schiff oder Lager, direkt in der Liste
+  umstellbar und filterbar. Nur was am Körper ist, zählt zur Traglast. Anlegen holt einen
+  Gegenstand an den Körper, Weglegen macht ihn inaktiv.
+
 ---
 
 ## [3.75.0] – 2027-01-01

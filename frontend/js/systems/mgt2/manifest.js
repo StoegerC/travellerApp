@@ -90,8 +90,10 @@ const Mgt2System = {
   equipmentForm: true,
   // DM eines Skills inkl. Spezialisierungs- und Ungelernt-Regel
   skillDm: (character, name) => TravellerSkills.dm(character, name),
-  // Zusätzlicher DM einer Waffe aus ihren Merkmalen (Bulky)
-  weaponDm: (character, item) => CombatPage._bulkyDm(item, character),
+  // Zusätzlicher DM einer Waffe: Merkmal Bulky und Traglast
+  weaponDm: (character, item) => CombatPage._bulkyDm(item, character) + Encumbrance.dm(character),
+  // Traglast und Lagerort in der Ausrüstung
+  encumbrance: () => Encumbrance,
 
   // Währung & Finanz-Kategorien (Phase 2, Feld-Audit Fund F5): Kern-Seiten
   // (finances.js, equipment.js, notes.js) fragen App._currency()/

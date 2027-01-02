@@ -9782,6 +9782,36 @@ body.red-alert .eq-hit { background: #fde4e1; border-color: #ecc0bb; color: #4a1
 body.dark-mode.red-alert .eq-hit { background: #351014; border-color: #54191d; color: #ffe3e0; }
 body.dark-mode.red-alert .eq-hit span, body.dark-mode.red-alert .eq-values dt { color: #d0a9a7; }
 
+/* ===== AUSRÜSTUNG: TRAGLAST + LAGERORT ===== */
+.eq-load { margin-bottom: 12px; padding: 10px 14px; border: 1px solid #dcdcf0; border-radius: 8px; background: #f8f8fc; color: #2b2e55; font-size: 14px; }
+.eq-load-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 14px; }
+.eq-load-head b { font-size: 20px; }
+/* Mitte = Grenze ohne Malus, Ende = Höchstlast */
+.eq-load-bar { position: relative; height: 10px; margin: 6px 0; border-radius: 5px; background: #dfe1f2; overflow: hidden; }
+.eq-load-bar span { display: block; height: 100%; background: #2e7d4f; }
+.eq-load-bar::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: #2b2e55; }
+.eq-load-over .eq-load-bar span { background: #d98a1f; }
+.eq-load-max .eq-load-bar span { background: #b3261e; }
+.eq-load-over .eq-load-head span:last-child { color: #8a4b00; font-weight: 600; }
+.eq-load-max .eq-load-head span:last-child { color: #b3261e; font-weight: 600; }
+.eq-load-info { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; color: #666; }
+.equip-table select.eq-loc { width: auto; min-width: 112px; min-height: 44px; padding: 4px 8px; border: 1px solid #c4c6e4; border-radius: 8px; background: #fff; color: #2b2e55; font-size: 14px; }
+body.dark-mode .eq-load { background: #1e2140; border-color: #2c3050; color: #dde0f5; }
+body.dark-mode .eq-load-bar { background: #353a63; }
+body.dark-mode .eq-load-bar::after { background: #fff; }
+body.dark-mode .eq-load-bar span { background: #3fae72; }
+body.dark-mode .eq-load-over .eq-load-bar span { background: #e0a63c; }
+body.dark-mode .eq-load-max .eq-load-bar span { background: #e05252; }
+body.dark-mode .eq-load-over .eq-load-head span:last-child { color: #fbbf24; }
+body.dark-mode .eq-load-max .eq-load-head span:last-child { color: #ff9a92; }
+body.dark-mode .eq-load-info { color: #9da2c4; }
+body.dark-mode .equip-table select.eq-loc { background: #1e2140; border-color: #454b7c; color: #fff; }
+body.red-alert .eq-load { background: #fde4e1; border-color: #ecc0bb; color: #4a1512; }
+body.red-alert .equip-table select.eq-loc { border-color: #dba39d; color: #4a1512; }
+body.dark-mode.red-alert .eq-load { background: #351014; border-color: #54191d; color: #ffe3e0; }
+body.dark-mode.red-alert .eq-load-info { color: #d0a9a7; }
+body.dark-mode.red-alert .equip-table select.eq-loc { background: #42161a; border-color: #803036; color: #ffe3e0; }
+
 /* ===== ATTRIBUTE-REITER (Traveller) ===== */
 .at-page { padding-bottom: 72px; } /* Platz für den Würfel-Knopf */
 .at-attrs { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
