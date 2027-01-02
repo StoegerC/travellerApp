@@ -11,7 +11,6 @@ CODE-QUALITÄT
     (verhaltensändernd, nur im Browser testbar). Nächster risikoarmer
     Mixin-Kandidat: das Tag-Picker-System (_tagPicker/_attachTagPicker/_removeTag).
 [ ] ship.js (1.548 Zeilen) beobachten
-[ ] Ausrüstung: Kauf/Verkauf mit Buchung in den Finanzen
 [ ] Gefechtsstand: Flugzeit der Raketen mit dem Core Rulebook abgleichen; Mehrfachtürme
     (+1 je Schadenswürfel und weiterer Waffe, S. 53) und Pulslaser DM +2 vorbelegen
 

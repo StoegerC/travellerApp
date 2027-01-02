@@ -816,7 +816,7 @@ const ShipPage = {
 
     return `<div class="ship-section">
       <div class="fin-block fin-block-balance">
-        <div class="fin-balance ${balCls}">${this._finFmt(f.cashCredits)}</div>
+        <div class="fin-balance ${balCls}">${f.cashCredits < 0 ? '−' : ''}${this._finFmt(f.cashCredits)}</div>
         <div class="fin-main-btns">
           <button id="shipFinIncomeBtn"  class="fin-btn-income">+ Einnahme</button>
           <button id="shipFinExpenseBtn" class="fin-btn-expense">− Ausgabe</button>

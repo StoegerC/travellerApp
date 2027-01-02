@@ -9,6 +9,23 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ---
 
+## [3.77.0] – 2027-01-02
+
+### Neu
+- **Kauf und Verkauf mit Buchung** (Traveller) – Gegenstände haben ein Feld „Preis“. Beim Anlegen
+  zieht „Kaufen für …“ den Betrag vom Guthaben ab, „Nur eintragen“ lässt es unberührt. In den
+  Details gibt es „Verkaufen“ (ganz oder Teilmenge), „Nachkaufen“ für Sonstiges und „Magazine
+  kaufen“ für Fernkampfwaffen. Die Dialoge zeigen das Guthaben vorher und nachher, jeder Kauf und
+  Verkauf ist ein eigener Undo-Schritt.
+
+### Behoben
+- **Guthaben nach dem Abgleich** – Buchungen von zwei Geräten wurden zusammengeführt, das
+  persönliche Guthaben übernahm aber nur die eigenen. Jetzt zählen alle Buchungen.
+- **Negatives Guthaben** – der Kontostand in den Finanzen von Charakter und Schiff zeigt jetzt ein
+  Minuszeichen, bisher war er nur rot.
+
+---
+
 ## [3.76.0] – 2027-01-02
 
 ### Neu

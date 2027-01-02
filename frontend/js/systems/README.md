@@ -10,7 +10,7 @@ Todo.txt (CHARAKTERVERWALTUNG) bzw. das dort verlinkte Plan-Dokument.
 Manifest-Vertrag/Mehrsystem-Betrieb/Universal-Template/systemreine
 Kampagnen, siehe Todo.txt CHARAKTERVERWALTUNG). Der Manifest-Vertrag
 umfasst `id`, `name`, `tabs`, `currency`, `financeCategories`,
-`defaultDebtCategory`, `defaultSettleCategory`, `calendar`, `labels`,
+`defaultDebtCategory`, `defaultSettleCategory`, `tradeCategory`, `calendar`, `labels`,
 `ageRange`, `entityExtraFields`, `metadataExtraFields`, `backgroundPath`,
 `keyEventsPath`, `mergeSpec`. `systems/universal/` ist ein echtes,
 registriertes zweites System (kein Platzhalter) — die einfachste
