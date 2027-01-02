@@ -16,6 +16,7 @@ const ASSETS = [
   './js/pdf-export.js',
   './js/filesync.js',
   './js/image-loading.js',
+  './js/embedded-images.js',
   './js/markdown.js',
   './js/icons.js',
   './js/table-filter.js',

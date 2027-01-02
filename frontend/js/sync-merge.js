@@ -237,6 +237,15 @@ const SyncMerge = {
 
     merged.equipment = this._mergeArrayField(local.equipment, remote.equipment);
 
+    // Porträts haben keinen Zeitstempel, sonst gewinnt lokal. Ausnahme: ein
+    // anderes Gerät hat die eingebetteten Bilder schon als Dateien ausgelagert
+    // (EmbeddedImages) – dann nicht wieder zurückschreiben.
+    const embedded = list => list.some(p => typeof p === 'string' && p.startsWith('data:'));
+    const lp = local.metadata?.portraits, rp = remote.metadata?.portraits;
+    if (Array.isArray(lp) && Array.isArray(rp) && lp.length === rp.length && embedded(lp) && !embedded(rp)) {
+      merged.metadata = { ...local.metadata, portraits: rp };
+    }
+
     const ln = local.notes  || {};
     const rn = remote.notes || {};
     merged.notes = { ...ln };
