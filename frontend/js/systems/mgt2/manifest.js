@@ -112,6 +112,8 @@ const Mgt2System = {
   // — bisher hart 'ship'/'other', jetzt deklariert statt in finances.js verdrahtet.
   defaultDebtCategory: 'ship',
   defaultSettleCategory: 'other',
+  // Kauf/Verkauf in der Ausrüstung bucht unter dieser Kategorie
+  tradeCategory: 'equipment',
 
   // Merge-Vertrag (Phase 2, sync-merge.js): Die Sync-Engine kennt keine
   // MGT2-Feldnamen mehr, sondern fragt hier nach den System-Arrays. Kern-

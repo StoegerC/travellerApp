@@ -290,6 +290,19 @@ test('_mergeShip: Fracht wird je Eintrag gemerged, Verkauf setzt sich durch', ()
   assert.deepEqual(m.cargo.filter(c => !c._deleted).map(c => c.id).sort(), ['c2', 'c3']);
 });
 
+test('mergeCharacter: gleichzeitige Buchungen zaehlen beide im persoenlichen Guthaben', () => {
+  // 300 Cr Altbestand ohne Buchung bleiben erhalten
+  const start = item('t0', 1000, { amount: 1000 });
+  const a = { id: 'c', finances: { cashCredits: 1100, transactions: [start, item('t1', 2000, { amount: -200 })] } };
+  const b = { id: 'c', finances: { cashCredits: 1800, transactions: [start, item('t2', 2000, { amount: 500 })] } };
+  const ab = SyncMerge.mergeCharacter(a, b);
+  assert.equal(ab.finances.cashCredits, 1600);
+  assert.equal(SyncMerge.mergeCharacter(b, a).finances.cashCredits, 1600);
+  assert.equal(SyncMerge.mergeCharacter(ab, b).finances.cashCredits, 1600);
+  b.finances.transactions[0] = { ...start, updatedAt: iso(3000), _deleted: true, deletedAt: new Date().toISOString() };
+  assert.equal(SyncMerge.mergeCharacter(a, b).finances.cashCredits, 600);
+});
+
 test('_mergeShip: gleichzeitige Buchungen zaehlen beide im Kassenstand', () => {
   const start = item('t0', 1000, { amount: 1000 });
   const a = { id: 's', finances: { cashCredits: 800, transactions: [start, item('t1', 2000, { amount: -200 })] } };

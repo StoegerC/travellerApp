@@ -2538,6 +2538,7 @@ label.attachment-upload-btn {
 
 .traits-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   justify-content: flex-end;
   margin-top: 4px;
@@ -9771,6 +9772,15 @@ body.dark-mode.red-alert .kb-page .kb-init input.kb-init-val, body.dark-mode.red
 .eq-form .traits-actions { position: sticky; bottom: -24px; flex-wrap: wrap; margin: 0 -24px -24px; padding: 12px 24px; background: #fff; border-top: 1px solid #dcdcf0; }
 .eq-form .traits-actions button { min-height: 44px; }
 .eq-form-del { margin-right: auto; }
+.eq-balance, .eq-trade-hint { margin: 14px 0 0; font-size: 15px; }
+.eq-trade-hint { color: #555; }
+.eq-balance + .traits-actions { margin-top: 14px; }
+.traits-actions .eq-balance { flex-basis: 100%; margin: 0; text-align: right; }
+.eq-form .traits-actions button:disabled { opacity: 0.45; cursor: default; }
+.traits-modal.eq-trade { max-width: 460px; }
+.eq-grid.eq-trade-grid { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+body.dark-mode .eq-trade-hint { color: #9da2c4; }
+body.dark-mode.red-alert .eq-trade-hint { color: #d0a9a7; }
 @media (max-width: 600px) { .eq-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 body.dark-mode .eq-form .traits-actions { background: #161929; border-color: #2c3050; }
 body.dark-mode.red-alert .eq-form .traits-actions { background: #260a0d; border-color: #54191d; }

@@ -36,6 +36,19 @@ const FinancesPage = {
     return character.finances;
   },
 
+  // Buchung von außen (Kauf/Verkauf in der Ausrüstung); speichert nicht selbst
+  book(character, { amount, description, category }) {
+    const f = this._f(character);
+    f.transactions.push({
+      id:         `tx-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+      ingameDate: character.activeJournalDate(),
+      description, amount, category,
+      createdAt:  Date.now(),
+      updatedAt:  new Date().toISOString(),
+    });
+    f.cashCredits += amount;
+  },
+
   // ── Render ────────────────────────────────────────────────────────────────
 
   render(character) {
@@ -62,7 +75,7 @@ const FinancesPage = {
     const nettoCls = netto >= 0          ? 'fin-pos' : 'fin-neg';
 
     return `<div class="fin-block fin-block-balance">
-      <div class="fin-balance ${cashCls}">${this._fmt(f.cashCredits)}</div>
+      <div class="fin-balance ${cashCls}">${f.cashCredits < 0 ? '−' : ''}${this._fmt(f.cashCredits)}</div>
       <div class="fin-summary">
         <div class="fin-summary-row">
           <span>Schulden gesamt</span>

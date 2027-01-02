@@ -778,6 +778,8 @@ const EquipmentPage = {
         <div class="traits-actions">
           <button id="traitsCancelBtn" class="btn-secondary">Schließen</button>
           ${this._tableEdit() ? '<button id="traitsSaveBtn" class="btn-primary">Speichern</button>' : ''}
+          ${this._canBuyMore(item) ? `<button class="btn-secondary" data-trade="buy">${this._typeOf(item) === 'ranged' ? 'Magazine kaufen' : 'Nachkaufen'}</button>` : ''}
+          ${this._trades() && (this._typeOf(item) !== 'misc' || this._qty(item) > 0) ? '<button class="btn-secondary" data-trade="sell">Verkaufen</button>' : ''}
           ${this._formMode() ? '<button id="traitsEditBtn" class="btn-primary">Bearbeiten</button>' : ''}
         </div>
       </div>`;
@@ -785,6 +787,7 @@ const EquipmentPage = {
 
     document.getElementById('traitsCancelBtn').addEventListener('click', () => modal.remove());
     document.getElementById('traitsEditBtn')?.addEventListener('click', () => { modal.remove(); this._showForm(item); });
+    modal.querySelectorAll('[data-trade]').forEach(b => b.addEventListener('click', () => { modal.remove(); this._showTrade(id, b.dataset.trade); }));
     modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
 
     if (this._tableEdit()) {
@@ -844,7 +847,8 @@ const EquipmentPage = {
   // Felder je Art: [Schlüssel, Beschriftung, Eingabeart, Platzhalter]
   _fields(type) {
     const common = [['tl', 'TL', 'number'], ['weight', type === 'misc' && this._load() ? 'Gewicht je Stück (kg)' : 'Gewicht (kg)', 'decimal'],
-      ...(this._load() ? [['location', 'Ort', 'location']] : [])];
+      ...(this._load() ? [['location', 'Ort', 'location']] : []),
+      ...(this._trades() ? [['price', `${type === 'misc' ? 'Preis je Stück' : 'Preis'} (${App._currency()})`, 'decimal']] : [])];
     const weapon = [
       ['attribute', 'Attribut', 'attribute'], ['skill', 'Skill', 'skill'],
       ['damage', 'Schaden', 'text', '3D6'], ['damageType', 'Art', 'text', 'P'],
@@ -911,9 +915,11 @@ const EquipmentPage = {
       </div>
       <div class="traits-img-preview">${img ? `<img src="${this._esc(img)}" alt="">` : ''}</div>
       <div class="traits-actions">
+        ${isNew && this._trades() ? '<p class="eq-balance" aria-live="polite"></p>' : ''}
         ${isNew ? '' : '<button type="button" class="btn-danger eq-form-del">Löschen</button>'}
         <button type="button" class="btn-secondary eq-form-cancel">Abbrechen</button>
-        <button type="submit" class="btn-primary">Speichern</button>
+        <button type="submit" class="btn-primary">${isNew && this._trades() ? 'Nur eintragen' : 'Speichern'}</button>
+        ${isNew && this._trades() ? '<button type="button" class="btn-success eq-form-buy"></button>' : ''}
       </div></form>`;
     document.body.appendChild(modal);
 
@@ -969,8 +975,27 @@ const EquipmentPage = {
       App.renderCurrentPage();
     });
 
-    form.addEventListener('submit', e => {
-      e.preventDefault();
+    // Neu + Preis: wahlweise gleich bezahlen
+    const buyBtn = modal.querySelector('.eq-form-buy');
+    const cost   = () => this._amount(form.elements.price?.value) * (type === 'misc' ? this._qty({ quantity: form.elements.quantity.value }) : 1);
+    const showCost = () => {
+      const total = Math.round(cost());
+      buyBtn.disabled    = total <= 0;
+      buyBtn.textContent = total > 0 ? `Kaufen für ${FinancesPage._fmt(total)}` : 'Kaufen';
+      modal.querySelector('.eq-balance').innerHTML = this._balanceHtml(-total);
+    };
+    if (buyBtn) {
+      form.addEventListener('input', showCost);
+      buyBtn.addEventListener('click', () => {
+        // Gesperrt, solange noch ein Bild hochlädt
+        if (!form.querySelector('[type="submit"]').disabled && cost() >= 0.5) submit(Math.round(cost()));
+      });
+      showCost();
+    }
+
+    form.addEventListener('submit', e => { e.preventDefault(); submit(0); });
+    const submit = paid => {
+      if (!modal.isConnected) return;
       const name = form.elements.name.value.trim();
       if (!name) { form.elements.name.focus(); App.showStatus('Zuerst einen Namen eingeben', 'error'); return; }
       if (!sameChar()) { close(); return; }
@@ -990,10 +1015,119 @@ const EquipmentPage = {
         }
         Object.assign(target, values, { details, updatedAt: new Date().toISOString() });
         if (type !== 'misc') this._setEquipped(c, target, form.elements.equipped.checked);
+        if (paid > 0) this._book(c, -paid, this._countName(name, type === 'misc' ? values.quantity : 1));
       });
       close();
       this._activeTab = type;
       App.renderCurrentPage();
+      if (paid > 0) this._tradeStatus('Gekauft');
+    };
+  },
+
+  // ─── KAUF / VERKAUF (Manifest-Schlüssel tradeCategory) ───────────────────
+  _trades() { return this._formMode() && !!App._system().tradeCategory; },
+
+  // Einzelstücke kauft man neu; nachkaufen lassen sich Mengen und Magazine
+  _canBuyMore(item) { return this._trades() && ['misc', 'ranged'].includes(this._typeOf(item)); },
+
+  // Auch Freitext wie „Cr 1.500“ (Preis je Magazin): Punkt/Komma vor genau
+  // drei Ziffern ist ein Tausendertrennzeichen, sonst ein Dezimalzeichen.
+  _amount(text) {
+    const m = String(text ?? '').match(/\d[\d.,]*/);
+    if (!m) return 0;
+    return parseFloat(m[0].replace(/[.,](?=\d{3}(?!\d))/g, '').replace(',', '.')) || 0;
+  },
+
+  _countName(name, n) { return n === 1 ? name : `${n}× ${name}`; },
+
+  _book(character, amount, what) {
+    FinancesPage.book(character, { amount, description: `${amount < 0 ? 'Kauf' : 'Verkauf'}: ${what}`, category: App._system().tradeCategory });
+  },
+
+  _money(n) { return (n < 0 ? '−' : '') + FinancesPage._fmt(n); },
+
+  _balanceHtml(change) {
+    const now = FinancesPage._f(window.currentCharacter).cashCredits;
+    const after = now + change;
+    return `Guthaben ${this._money(now)}${change ? `, danach <b${after < 0 ? ' class="fin-neg"' : ''}>${this._money(after)}</b>` : ''}`;
+  },
+
+  _tradeStatus(verb) {
+    App.showStatus(`${verb}, Guthaben ${this._money(FinancesPage._f(window.currentCharacter).cashCredits)}`, 'success');
+  },
+
+  // mode: 'buy' (Nachschub für einen vorhandenen Gegenstand) | 'sell'
+  _showTrade(id, mode) {
+    const item = this._byId(id);
+    if (!item) return;
+    const charId = window.currentCharacter.id;
+    const buy    = mode === 'buy';
+    const type   = this._typeOf(item);
+    const mags   = buy && type === 'ranged';
+    const have   = type === 'misc' ? this._qty(item) : 1;
+    const unit   = this._amount(mags ? item.ammoCost : item.price);
+    const counts = buy || have > 1;
+
+    const modal = document.createElement('div');
+    modal.className = 'traits-modal-overlay';
+    modal.innerHTML = `<form class="traits-modal eq-form eq-trade" novalidate>
+      <h3>${this._esc(item.name || 'Gegenstand')} ${mags ? '– Magazine kaufen' : buy ? 'nachkaufen' : 'verkaufen'}</h3>
+      <div class="eq-grid eq-trade-grid">
+        ${counts ? `<label>${mags ? 'Magazine' : buy ? 'Menge' : `Menge (von ${have})`}<input type="number" inputmode="numeric" min="1"${buy ? '' : ` max="${have}"`} name="count" value="1"></label>` : ''}
+        <label>${buy ? 'Preis gesamt' : 'Erlös gesamt'} (${App._currency()})<input type="number" inputmode="decimal" min="0" step="any" name="total" value="${buy && unit ? Math.round(unit) : ''}"></label>
+      </div>
+      ${unit ? `<p class="eq-trade-hint">${mags ? 'Preis je Magazin' : type === 'misc' ? 'Eingetragener Preis je Stück' : 'Eingetragener Preis'}: ${FinancesPage._fmt(unit)}</p>` : ''}
+      <p class="eq-balance" aria-live="polite"></p>
+      <div class="traits-actions">
+        <button type="button" class="btn-secondary eq-form-cancel">Abbrechen</button>
+        <button type="submit" class="btn-success">${buy ? 'Kaufen' : 'Verkaufen'}</button>
+      </div></form>`;
+    document.body.appendChild(modal);
+
+    const form  = modal.querySelector('form');
+    const { count, total } = form.elements;
+    const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    const close = () => { document.removeEventListener('keydown', onKey, true); modal.remove(); };
+    const num   = () => count ? parseInt(count.value) || 0 : 1;
+    const sum   = () => Math.round(parseFloat(total.value) || 0);
+    const valid = () => num() >= 1 && (buy || num() <= have) && sum() > 0;
+    const update = () => {
+      form.querySelector('[type="submit"]').disabled = !valid();
+      form.querySelector('.eq-balance').innerHTML = this._balanceHtml(buy ? -sum() : sum());
+    };
+    let typed = false; // selbst eingegebener Betrag bleibt beim Ändern der Menge stehen
+    total.addEventListener('input', () => { typed = true; });
+    count?.addEventListener('input', () => { if (buy && unit && !typed) total.value = Math.round(unit * num()) || ''; });
+    form.addEventListener('input', update);
+    document.addEventListener('keydown', onKey, true);
+    modal.addEventListener('click', e => { if (e.target === modal) close(); });
+    form.querySelector('.eq-form-cancel').addEventListener('click', close);
+    update();
+    total.focus();
+
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      if (!modal.isConnected || !valid()) return;
+      const target = window.currentCharacter?.id === charId && this._byId(id);
+      const n = num(), amount = sum();
+      close();
+      // Inzwischen auf einem anderen Gerät gelöscht, verkauft oder verbraucht
+      if (!target || (!buy && type === 'misc' && this._qty(target) < n)) {
+        App.showStatus('Der Gegenstand hat sich inzwischen geändert', 'error');
+        App.renderCurrentPage();
+        return;
+      }
+      this._change(c => {
+        const now = new Date().toISOString();
+        if (mags)     target.reserveMags = (parseInt(target.reserveMags) || 0) + n;
+        else if (buy) target.quantity = this._qty(target) + n;
+        else if (type === 'misc' && this._qty(target) > n) target.quantity = this._qty(target) - n;
+        else Object.assign(target, { _deleted: true, deletedAt: now });
+        target.updatedAt = now;
+        this._book(c, buy ? -amount : amount, mags ? `${n} ${n === 1 ? 'Magazin' : 'Magazine'} ${target.name}` : this._countName(target.name, n));
+      });
+      App.renderCurrentPage();
+      this._tradeStatus(buy ? 'Gekauft' : 'Verkauft');
     });
   },
 

@@ -157,6 +157,16 @@ const SyncMerge = {
     if (tx.length) ship.finances.cashCredits = tx.reduce((sum, t) => sum + (t._deleted ? 0 : Number(t.amount) || 0), 0);
   },
 
+  /**
+   * Persönliches Guthaben: anders als beim Schiff kann es einen Anteil ohne
+   * Buchung enthalten (Altbestand). Darum nur die Buchungen verrechnen, die
+   * durch den Merge dazugekommen, geändert oder weggefallen sind.
+   */
+  _mergedCash(local, mergedTransactions) {
+    const sum = list => (list || []).reduce((s, t) => s + (t._deleted ? 0 : Number(t.amount) || 0), 0);
+    return (Number(local.cashCredits) || 0) + sum(mergedTransactions) - sum(local.transactions);
+  },
+
   _mergeShips(local, remote) {
     local  = Array.isArray(local)  ? local  : [];
     remote = Array.isArray(remote) ? remote : [];
@@ -238,6 +248,9 @@ const SyncMerge = {
     const rfi = remote.finances || {};
     merged.finances = { ...lfi };
     merged.finances.transactions   = this._mergeArrayField(lfi.transactions,   rfi.transactions);
+    if (typeof lfi.cashCredits === 'number') {
+      merged.finances.cashCredits  = this._mergedCash(lfi, merged.finances.transactions);
+    }
     merged.finances.recurringItems = this._mergeArrayField(lfi.recurringItems, rfi.recurringItems);
     merged.finances.debts          = this._mergeArrayField(lfi.debts,          rfi.debts);
 
