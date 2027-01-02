@@ -9,6 +9,21 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ---
 
+## [3.77.1] – 2027-01-02
+
+### Behoben
+- **Safari lädt die Seite wegen zu viel Speicher neu** – gemessen wuchs ein Tab mit einem 5,6 MB
+  großen Charakter in 90 Sekunden auf 2,4 GB. Zwei Ursachen behoben:
+  - Beim Ablegen einer Version wurden alle 30 gespeicherten Versionen komplett eingelesen, nur um
+    die ältesten zu löschen. Jetzt werden nur noch die Schlüssel gelesen, und die Verlaufsliste
+    liest Eintrag für Eintrag.
+  - Alte, direkt im Charakter eingebettete Bilder (Porträts, Ausrüstung, Personen, Schiffe) werden
+    bei Cloud-Charakteren einmalig als Dateien auf den Server ausgelagert. Ein eingebettetes Bild
+    wird erst ersetzt, wenn der Server die Datei vollständig zurückliefert; bei Fehlern bleibt es
+    stehen und wird später erneut versucht. Der Testcharakter schrumpft von 5,6 MB auf 0,09 MB.
+
+---
+
 ## [3.77.0] – 2027-01-02
 
 ### Neu

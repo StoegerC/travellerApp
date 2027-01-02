@@ -4,7 +4,7 @@
 // Laufende App-Version — wird von scripts/bump-version.js mitgebumpt.
 // Genutzt vom Import-Versionswächter (Multi-System Phase 0): JSON-Exporte
 // können ein _minAppVersion tragen, das der Import hiergegen prüft.
-const APP_VERSION = '3.77.0';
+const APP_VERSION = '3.77.1';
 
 const App = {
   currentCharacter: null,
@@ -763,6 +763,12 @@ const App = {
     this._updateUndoBtn();
   },
 
+  // Änderung auf alle Undo-Schritte anwenden (fn bearbeitet das JSON direkt)
+  _replaceInUndo(fn) {
+    this._undoStack = this._undoStack.map(s => { const json = JSON.parse(s); fn(json); return JSON.stringify(json); });
+    this._undoBytes = this._undoStack.reduce((sum, s) => sum + s.length, 0);
+  },
+
   _saveVersion(meta = null) {
     const now = Date.now();
     // Drossel gilt nur fuer ungetaggte (Tab-Wechsel-)Versionen - eine mit
@@ -844,7 +850,7 @@ const App = {
     list.innerHTML = versions.map(v => `
       <button class="vh-item" data-vid="${v.id}">
         <span class="vh-time">${this._fmtVersionTime(v.timestamp)}</span>
-        <span class="vh-name">${this._esc(v.data?.metadata?.name || 'Namenlos')}</span>
+        <span class="vh-name">${this._esc(v.name || 'Namenlos')}</span>
         ${v.page ? `<span class="vh-page">${this._esc(this._pageLabel(v.page))}</span>` : ''}
       </button>`).join('');
 
@@ -1262,7 +1268,10 @@ const App = {
     };
     // Ein erfolgreicher Push/Pull heißt: nichts mehr ausstehend. Fehler lässt
     // die ausstehende Markierung stehen (Änderungen sind noch nicht gesichert).
-    if (status === 'ok') this._pendingPush = false;
+    if (status === 'ok') {
+      this._pendingPush = false;
+      setTimeout(() => EmbeddedImages.run(), 0);
+    }
     this._updateSyncIndicator();
   },
 

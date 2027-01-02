@@ -206,16 +206,42 @@ const Storage = {
     tx.oncomplete = () => this._pruneVersions(charId);
   },
 
-  listVersions(charId) {
+  // Versions-IDs sind `${charId}_${timestamp}`, siehe saveVersion().
+  _versionRange(charId) { return IDBKeyRange.bound(`${charId}_`, `${charId}_\uffff`); },
+  _isVersionOf(charId, key) { return /^\d+$/.test(String(key).slice(charId.length + 1)); },
+
+  // Nur die Schlüssel, neueste zuerst. Aufräumen und Löschen brauchen keine
+  // Inhalte: 30 Versionen mit eingebetteten Bildern waren über 160 MB, die
+  // früher bei jeder neuen Version komplett in den Speicher geladen wurden.
+  _versionKeys(charId) {
     if (!this._db) return Promise.resolve([]);
     return new Promise((resolve, reject) => {
       const req = this._db.transaction(this._VERSION_STORE)
-        .objectStore(this._VERSION_STORE).getAll();
-      req.onsuccess = e => resolve(
-        (e.target.result || [])
-          .filter(v => v.charId === charId)
-          .sort((a, b) => b.timestamp - a.timestamp)
-      );
+        .objectStore(this._VERSION_STORE).getAllKeys(this._versionRange(charId));
+      req.onsuccess = e => {
+        const time = key => Number(key.slice(charId.length + 1));
+        resolve((e.target.result || []).filter(k => this._isVersionOf(charId, k)).sort((a, b) => time(b) - time(a)));
+      };
+      req.onerror = e => reject(e.target.error);
+    });
+  },
+
+  // Für die Verlaufsliste: Kopfdaten ohne Inhalt, Eintrag für Eintrag gelesen
+  listVersions(charId) {
+    if (!this._db) return Promise.resolve([]);
+    return new Promise((resolve, reject) => {
+      const list = [];
+      const req = this._db.transaction(this._VERSION_STORE)
+        .objectStore(this._VERSION_STORE).openCursor(this._versionRange(charId));
+      req.onsuccess = e => {
+        const cursor = e.target.result;
+        if (!cursor) { resolve(list.sort((a, b) => b.timestamp - a.timestamp)); return; }
+        if (this._isVersionOf(charId, cursor.key)) {
+          const { id, timestamp, page, data } = cursor.value;
+          list.push({ id, timestamp, page, name: data?.metadata?.name || '' });
+        }
+        cursor.continue();
+      };
       req.onerror = e => reject(e.target.error);
     });
   },
@@ -231,19 +257,16 @@ const Storage = {
   },
 
   async _pruneVersions(charId) {
-    const versions = await this.listVersions(charId);
-    if (versions.length <= this._MAX_VERSIONS) return;
-    const toDelete = versions.slice(this._MAX_VERSIONS);
-    const tx = this._db.transaction(this._VERSION_STORE, 'readwrite');
-    const store = tx.objectStore(this._VERSION_STORE);
-    toDelete.forEach(v => store.delete(v.id));
+    this._deleteVersions((await this._versionKeys(charId)).slice(this._MAX_VERSIONS));
   },
 
   async deleteVersionsForChar(charId) {
-    const versions = await this.listVersions(charId);
-    if (!versions.length) return;
-    const tx = this._db.transaction(this._VERSION_STORE, 'readwrite');
-    const store = tx.objectStore(this._VERSION_STORE);
-    versions.forEach(v => store.delete(v.id));
+    this._deleteVersions(await this._versionKeys(charId));
+  },
+
+  _deleteVersions(keys) {
+    if (!keys.length) return;
+    const store = this._db.transaction(this._VERSION_STORE, 'readwrite').objectStore(this._VERSION_STORE);
+    keys.forEach(k => store.delete(k));
   },
 };

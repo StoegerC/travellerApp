@@ -303,6 +303,15 @@ test('mergeCharacter: gleichzeitige Buchungen zaehlen beide im persoenlichen Gut
   assert.equal(SyncMerge.mergeCharacter(a, b).finances.cashCredits, 600);
 });
 
+test('mergeCharacter: ausgelagerte Portraits werden nicht durch eingebettete ersetzt', () => {
+  const old = { metadata: { name: 'A', portraits: ['data:image/png;base64,AA', 'f1'] } };
+  const moved = { metadata: { name: 'B', portraits: ['f0', 'f1'] } };
+  assert.deepStrictEqual(SyncMerge.mergeCharacter(old, moved).metadata, { name: 'A', portraits: ['f0', 'f1'] });
+  assert.deepStrictEqual(SyncMerge.mergeCharacter(moved, old).metadata, moved.metadata);
+  const shorter = { metadata: { portraits: ['f1'] } };
+  assert.deepStrictEqual(SyncMerge.mergeCharacter(old, shorter).metadata, old.metadata);
+});
+
 test('_mergeShip: gleichzeitige Buchungen zaehlen beide im Kassenstand', () => {
   const start = item('t0', 1000, { amount: 1000 });
   const a = { id: 's', finances: { cashCredits: 800, transactions: [start, item('t1', 2000, { amount: -200 })] } };
