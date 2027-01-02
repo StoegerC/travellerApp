@@ -9812,6 +9812,22 @@ body.dark-mode.red-alert .eq-load { background: #351014; border-color: #54191d; 
 body.dark-mode.red-alert .eq-load-info { color: #d0a9a7; }
 body.dark-mode.red-alert .equip-table select.eq-loc { background: #42161a; border-color: #803036; color: #ffe3e0; }
 
+/* Munition und Menge im Dark Mode */
+body.dark-mode .ammo-disp { color: #fff; }
+body.dark-mode .ammo-btn { background: #1e2140; border-color: #454b7c; color: #dde0f5; }
+body.dark-mode .ammo-btn:active { background: #2c3160; }
+body.dark-mode.red-alert .ammo-btn { background: #42161a; border-color: #803036; color: #ffe3e0; }
+
+/* ===== LADESYMBOL FÜR BILDER (image-loading.js) ===== */
+/* Ring dreht sich im SVG, dazu pulsiert die Fläche */
+img.img-loading { background-repeat: no-repeat; background-position: center; background-size: min(44px, 50%); }
+img.img-loading { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg fill='none' stroke-width='4'%3E%3Ccircle cx='20' cy='20' r='16' stroke='%238a91cf' stroke-opacity='.3'/%3E%3Cpath d='M20 4a16 16 0 0 1 16 16' stroke='%23667eea' stroke-linecap='round'%3E%3CanimateTransform attributeName='transform' type='rotate' from='0 20 20' to='360 20 20' dur='0.9s' repeatCount='indefinite'/%3E%3C/path%3E%3C/g%3E%3C/svg%3E"); animation: img-pulse 1.4s ease-in-out infinite; }
+/* content statt Hintergrund: sonst zeigt der Browser zusätzlich sein Kaputt-Symbol */
+img.img-failed { object-fit: scale-down; object-position: center; content: url("data:image/svg+xml,%3Csvg width='44' height='44' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40' fill='none' stroke='%238a91cf' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='8' width='30' height='24' rx='3'/%3E%3Cpath d='M9 28l8-9 6 6 4-4 5 6M6 36L34 4'/%3E%3C/svg%3E"); }
+img.img-unsized { display: block; width: 100%; height: 180px; border-radius: 8px; }
+@keyframes img-pulse { 0%, 100% { background-color: rgba(102, 126, 234, 0.06); } 50% { background-color: rgba(102, 126, 234, 0.2); } }
+@media (prefers-reduced-motion: reduce) { img.img-loading { animation: none; } }
+
 /* ===== ATTRIBUTE-REITER (Traveller) ===== */
 .at-page { padding-bottom: 72px; } /* Platz für den Würfel-Knopf */
 .at-attrs { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
