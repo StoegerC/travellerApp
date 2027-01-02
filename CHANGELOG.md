@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.77.2] – 2027-01-02
+
 ### Behoben
 - **Abgleich zwischen zwei Geräten** – Werte ohne eigenen Zeitstempel (Attribute, Alter, Strahlung,
   Helden XP, Hintergrund, Kampfzustand, …) kamen am anderen Gerät nie an, und beide überschrieben
