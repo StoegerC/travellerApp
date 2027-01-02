@@ -1,4 +1,4 @@
-const CACHE = 'traveller-v3.75.0';
+const CACHE = 'traveller-v3.76.0';
 
 const ASSETS = [
   './',
@@ -15,6 +15,7 @@ const ASSETS = [
   './js/dice-roller.js',
   './js/pdf-export.js',
   './js/filesync.js',
+  './js/image-loading.js',
   './js/markdown.js',
   './js/icons.js',
   './js/table-filter.js',
@@ -37,6 +38,7 @@ const ASSETS = [
   './js/systems/mgt2/calendar.js',
   './js/systems/mgt2/manifest.js',
   './js/systems/mgt2/data/skills.js',
+  './js/systems/mgt2/data/encumbrance.js',
   './js/systems/mgt2/pages/attributes.js',
   './js/systems/mgt2/pages/ship.js',
   './js/systems/mgt2/pages/ship-battle.js',

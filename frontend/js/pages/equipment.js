@@ -53,7 +53,12 @@ const EquipmentPage = {
   // Anlegen/Ablegen: je Art eine Waffe, Rüstungen nur mit „Stapelbar“ zusammen
   _setEquipped(character, item, on) {
     const now = new Date().toISOString();
-    const set = (e, v) => { if (!!e.equipped !== v) { e.equipped = v; e.updatedAt = now; } };
+    const set = (e, v) => {
+      if (!!e.equipped === v) return;
+      e.equipped  = v;
+      e.updatedAt = now;
+      if (v && e.location) e.location = 'body'; // wer es benutzt, hat es dabei
+    };
     if (on) {
       const tab = ['melee', 'ranged', 'armor'].find(t => this._tabOwns(t, item.type));
       this._d(character)[tab]?.forEach(e => {
@@ -92,6 +97,7 @@ const EquipmentPage = {
     let html = '<h2>Ausrüstung & Finanzen</h2>';
     if (this._formMode()) {
       html += `<input type="search" id="equipSearch" class="equip-search" placeholder="Ganze Ausrüstung durchsuchen" aria-label="Ganze Ausrüstung durchsuchen" value="${this._esc(this._query)}">
+        <div id="equipLoad">${this._loadHtml(character)}</div>
         <div id="equipResults" hidden></div>`;
     }
     html += '<div id="equipTabs"><div class="equip-subtabs">';
@@ -118,12 +124,65 @@ const EquipmentPage = {
   // (User-Wunsch 31.07.2026: nur Agent, Werte, Ausrüstung).
   renderPrint(character) {
     const data = this._d(character);
-    return `
+    this._printing = true; // Lagerort als Text statt Auswahlfeld
+    try {
+      return `
+      ${this._formMode() ? this._loadHtml(character) : ''}
       <h3>Nahkampf</h3>${this._meleeTab(data.melee, character)}
       <h3>Fernkampf</h3>${this._rangedTab(data.ranged, character)}
       <h3>Rüstung</h3>${this._armorTab(data.armor)}
       <h3>Sonstiges</h3>${this._miscTab(data.misc)}
     `;
+    } finally { this._printing = false; }
+  },
+
+  // ─── TRAGLAST + LAGERORT (Manifest-Schlüssel encumbrance) ────────────────
+  _load() { return this._formMode() ? App._system().encumbrance?.() : null; },
+  _extraCols() { return this._load() ? 1 : 0; },
+  _locationHead() { return this._load() ? '<th data-f="list" data-fsort="text">Ort</th>' : ''; },
+
+  _locationOptions(item) {
+    const enc = this._load(), now = enc.locationOf(item);
+    return Object.entries(enc.LOCATIONS).map(([k, l]) => `<option value="${k}"${k === now ? ' selected' : ''}>${l}</option>`).join('');
+  },
+
+  _locationCell(item) {
+    const enc = this._load();
+    if (!enc) return '';
+    const label = enc.LOCATIONS[enc.locationOf(item)];
+    return `<td data-fv="${label}">${this._printing ? label
+      : `<select class="eq-loc" data-id="${this._esc(item.id)}" aria-label="Ort von ${this._esc(item.name || 'Gegenstand')}">${this._locationOptions(item)}</select>`}</td>`;
+  },
+
+  // Was nicht am Körper ist, kann nicht aktiv sein
+  _setLocation(item, location) {
+    item.location = location;
+    if (location !== 'body' && item.equipped) item.equipped = false;
+    item.updatedAt = new Date().toISOString();
+  },
+
+  _kg(n) { return `${n.toLocaleString('de-AT', { maximumFractionDigits: 2 })} kg`; },
+
+  _loadHtml(character) {
+    const enc = this._load();
+    if (!enc) return '';
+    const { sums, parts, limit, level, unweighed } = enc.state(character);
+    const text = {
+      ok:   `Ohne Malus bis ${this._kg(limit)}`,
+      over: `DM −2 auf alle körperlichen Aktionen, höchstens ${this._kg(limit * 2)}`,
+      max:  `Zu schwer: mehr als ${this._kg(limit * 2)} kannst du nicht tragen`,
+    }[level];
+    const away = ['ship', 'storage'].filter(k => sums[k]).map(k => `${enc.LOCATIONS[k]} ${this._kg(sums[k])}`);
+    return `<div class="eq-load eq-load-${level}">
+      <div class="eq-load-head"><span>Traglast <b>${this._kg(sums.body)}</b></span><span>${text}</span></div>
+      <div class="eq-load-bar"><span style="width:${limit ? Math.min(100, sums.body / limit * 50) : sums.body ? 100 : 0}%"></span></div>
+      <div class="eq-load-info"><span>${parts.map(p => `${p[0]} ${p[1]}`).join(' + ')}</span>${away.map(a => `<span>${a}</span>`).join('')}${
+        unweighed ? `<span>${unweighed} ${unweighed === 1 ? 'Gegenstand' : 'Gegenstände'} am Körper ohne Gewicht</span>` : ''}</div></div>`;
+  },
+
+  _refreshLoad() {
+    const box = document.getElementById('equipLoad');
+    if (box && window.currentCharacter) box.innerHTML = this._loadHtml(window.currentCharacter);
   },
 
   _wrap(tableHtml, addId) {
@@ -255,6 +314,7 @@ const EquipmentPage = {
         rows += `<tr${it.equipped ? ' class="item-equipped"' : ''}>
           <td class="eq-chk" data-fv="${it.equipped ? '0' : '1'}" data-fl="${it.equipped ? 'Aktiv' : 'Nicht aktiv'}"><button class="equip-toggle${it.equipped ? ' on' : ''}" data-id="${this._esc(it.id)}">${it.equipped ? '●' : '○'}</button></td>
           <td class="eq-nm">${this._nameCell(it)}</td>
+          ${this._locationCell(it)}
           <td class="weapon-mod-val">${this._weaponMod(it, character)}</td>
           <td>${this._esc(it.damage || '–')}</td>
           <td>${this._esc(it.damageType || '–')}</td>
@@ -266,11 +326,11 @@ const EquipmentPage = {
       }
     });
     if (!items.length) {
-      rows = `<tr><td colspan="${this._tableEdit() ? 10 : 9}" class="eq-empty">Keine Nahkampfwaffen eingetragen.</td></tr>`;
+      rows = `<tr><td colspan="${this._tableEdit() ? 10 : 9 + this._extraCols()}" class="eq-empty">Keine Nahkampfwaffen eingetragen.</td></tr>`;
     }
     return this._wrap(`<table class="equip-table">
       <thead><tr>
-        <th class="eq-chk" data-f="list" data-fsort="text">Aktiv</th><th data-f="text" data-fsort="text">Name</th><th data-f="list" data-fkey="mod" data-fsort="num">${this._tableEdit() ? 'Attribut / Skill' : 'Mod'}</th>
+        <th class="eq-chk" data-f="list" data-fsort="text">Aktiv</th><th data-f="text" data-fsort="text">Name</th>${this._locationHead()}<th data-f="list" data-fkey="mod" data-fsort="num">${this._tableEdit() ? 'Attribut / Skill' : 'Mod'}</th>
         <th data-f="list" data-fsort="text">Schaden</th><th data-f="list" data-fsort="text">Art</th><th data-f="list" data-fsort="num">TL</th><th data-f="text" data-fsort="num">Kg</th><th data-f="text" data-fsort="text">Traits</th><th>Merkmale</th>
         ${this._tableEdit() ? '<th></th>' : ''}
       </tr></thead>
@@ -288,6 +348,7 @@ const EquipmentPage = {
         rows += `<tr${it.equipped ? ' class="item-equipped"' : ''}>
           <td class="eq-chk" data-fv="${it.equipped ? '0' : '1'}" data-fl="${it.equipped ? 'Aktiv' : 'Nicht aktiv'}"><button class="equip-toggle${it.equipped ? ' on' : ''}" data-id="${this._esc(it.id)}">${it.equipped ? '●' : '○'}</button></td>
           <td class="eq-nm">${this._nameCell(it)}</td>
+          ${this._locationCell(it)}
           <td class="weapon-mod-val">${this._weaponMod(it, character)}</td>
           <td>${this._esc(it.damage || '–')}</td>
           <td>${this._esc(it.damageType || '–')}</td>
@@ -310,11 +371,11 @@ const EquipmentPage = {
       }
     });
     if (!items.length) {
-      rows = `<tr><td colspan="${this._tableEdit() ? 15 : 14}" class="eq-empty">Keine Fernkampfwaffen eingetragen.</td></tr>`;
+      rows = `<tr><td colspan="${this._tableEdit() ? 15 : 14 + this._extraCols()}" class="eq-empty">Keine Fernkampfwaffen eingetragen.</td></tr>`;
     }
     return this._wrap(`<table class="equip-table">
       <thead><tr>
-        <th class="eq-chk" data-f="list" data-fsort="text">Aktiv</th><th data-f="text" data-fsort="text">Name</th><th data-f="list" data-fkey="mod" data-fsort="num">${this._tableEdit() ? 'Attribut / Skill' : 'Mod'}</th>
+        <th class="eq-chk" data-f="list" data-fsort="text">Aktiv</th><th data-f="text" data-fsort="text">Name</th>${this._locationHead()}<th data-f="list" data-fkey="mod" data-fsort="num">${this._tableEdit() ? 'Attribut / Skill' : 'Mod'}</th>
         <th data-f="list" data-fsort="text">Schaden</th><th data-f="list" data-fsort="text">Art</th>
         <th data-f="list" data-fsort="text">Reichweite</th><th data-f="list" data-fsort="num">Mag</th><th data-f="list" data-fsort="num">Munition</th><th title="Reservemagazine" data-f="list" data-fsort="num">Reserve</th>
         <th data-f="text" data-fsort="num">Preis/Mag</th><th data-f="list" data-fsort="num">TL</th><th data-f="text" data-fsort="num">Kg</th><th data-f="text" data-fsort="text">Traits</th><th>Merkmale</th>
@@ -337,6 +398,7 @@ const EquipmentPage = {
         rows += `<tr${it.equipped ? ' class="armor-active item-equipped"' : ''}>
           <td class="eq-chk" data-fv="${it.equipped ? '0' : '1'}" data-fl="${it.equipped ? 'Aktiv' : 'Nicht aktiv'}"><button class="equip-toggle${it.equipped ? ' on' : ''}" data-id="${this._esc(it.id)}">${it.equipped ? '●' : '○'}</button></td>
           <td class="eq-nm">${this._nameCell(it)}</td>
+          ${this._locationCell(it)}
           <td>${this._esc(it.protection || '–')}</td>
           <td>${this._esc(it.tl || '–')}</td>
           <td>${it.rad || '–'}</td>
@@ -350,12 +412,12 @@ const EquipmentPage = {
     });
 
     if (!items.length) {
-      rows = `<tr><td colspan="${this._tableEdit() ? 11 : 10}" class="eq-empty">Keine Rüstung eingetragen.</td></tr>`;
+      rows = `<tr><td colspan="${this._tableEdit() ? 11 : 10 + this._extraCols()}" class="eq-empty">Keine Rüstung eingetragen.</td></tr>`;
     }
 
     const totalRow = active.length ? `
       <tr class="armor-total">
-        <td colspan="${this._tableEdit() ? 11 : 10}">
+        <td colspan="${this._tableEdit() ? 11 : 10 + this._extraCols()}">
           <strong>Schutzwert gesamt: ${totalProt}</strong>
           <span class="armor-total-names">${active.map(a => this._esc(a.name)).join(' + ')}</span>
         </td>
@@ -363,7 +425,7 @@ const EquipmentPage = {
 
     return this._wrap(`<table class="equip-table">
       <thead><tr>
-        <th class="eq-chk" data-f="list" data-fsort="text">Aktiv</th><th data-f="text" data-fsort="text">Name</th><th data-f="list" data-fsort="num">Schutz</th><th data-f="list" data-fsort="num">TL</th><th data-f="list" data-fsort="num">Rad</th><th data-f="text" data-fsort="num">Kg</th>
+        <th class="eq-chk" data-f="list" data-fsort="text">Aktiv</th><th data-f="text" data-fsort="text">Name</th>${this._locationHead()}<th data-f="list" data-fsort="num">Schutz</th><th data-f="list" data-fsort="num">TL</th><th data-f="list" data-fsort="num">Rad</th><th data-f="text" data-fsort="num">Kg</th>
         <th data-f="list" data-fsort="text">Skill</th><th data-f="list" data-fsort="text">Sealed</th><th data-f="list" data-fsort="text">Stapelbar</th><th>Merkmale</th>
         ${this._tableEdit() ? '<th></th>' : ''}
       </tr></thead>
@@ -380,6 +442,7 @@ const EquipmentPage = {
       } else {
         rows += `<tr>
           <td class="eq-nm">${this._nameCell(it)}</td>
+          ${this._locationCell(it)}
           <td class="ammo-cell" data-fv="${this._qty(it)}">${this._formMode() ? `<div class="ammo-ctrl">
             <button class="qty-btn ammo-btn" data-id="${this._esc(it.id)}" data-delta="-1" aria-label="Menge verringern">−</button>
             <span class="ammo-disp">${this._qty(it)}</span>
@@ -392,11 +455,11 @@ const EquipmentPage = {
       }
     });
     if (!items.length) {
-      rows = `<tr><td colspan="${this._tableEdit() ? 7 : 6}" class="eq-empty">Keine sonstigen Gegenstände eingetragen.</td></tr>`;
+      rows = `<tr><td colspan="${this._tableEdit() ? 7 : 6 + this._extraCols()}" class="eq-empty">Keine sonstigen Gegenstände eingetragen.</td></tr>`;
     }
     return this._wrap(`<table class="equip-table">
       <thead><tr>
-        <th data-f="text" data-fsort="text">Name</th><th data-f="list" data-fsort="num">Menge</th><th data-f="list" data-fsort="num">TL</th><th data-f="text" data-fsort="num">Kg</th><th data-f="text" data-fsort="text">Beschreibung</th><th>Merkmale</th>
+        <th data-f="text" data-fsort="text">Name</th>${this._locationHead()}<th data-f="list" data-fsort="num">Menge</th><th data-f="list" data-fsort="num">TL</th><th data-f="text" data-fsort="num">Kg</th><th data-f="text" data-fsort="text">Beschreibung</th><th>Merkmale</th>
         ${this._tableEdit() ? '<th></th>' : ''}
       </tr></thead>
       <tbody id="miscBody">${rows}</tbody>
@@ -570,6 +633,7 @@ const EquipmentPage = {
           item.updatedAt = new Date().toISOString();
         });
         qty.parentElement.querySelector('.ammo-disp').textContent = item.quantity;
+        this._refreshLoad();
       }
     });
 
@@ -583,6 +647,16 @@ const EquipmentPage = {
         if (!item) return;
         this._change(c => this._setEquipped(c, item, !item.equipped));
         App.renderCurrentPage();
+      });
+    });
+
+    document.querySelectorAll('.eq-loc').forEach(sel => {
+      sel.addEventListener('change', () => {
+        const item = this._byId(sel.dataset.id);
+        if (!item) return;
+        this._change(() => this._setLocation(item, sel.value));
+        App.renderCurrentPage();
+        document.querySelector(`.eq-loc[data-id="${CSS.escape(String(item.id))}"]`)?.focus({ preventScroll: true });
       });
     });
 
@@ -769,7 +843,8 @@ const EquipmentPage = {
 
   // Felder je Art: [Schlüssel, Beschriftung, Eingabeart, Platzhalter]
   _fields(type) {
-    const common = [['tl', 'TL', 'number'], ['weight', 'Gewicht (kg)', 'decimal']];
+    const common = [['tl', 'TL', 'number'], ['weight', type === 'misc' && this._load() ? 'Gewicht je Stück (kg)' : 'Gewicht (kg)', 'decimal'],
+      ...(this._load() ? [['location', 'Ort', 'location']] : [])];
     const weapon = [
       ['attribute', 'Attribut', 'attribute'], ['skill', 'Skill', 'skill'],
       ['damage', 'Schaden', 'text', '3D6'], ['damageType', 'Art', 'text', 'P'],
@@ -788,6 +863,7 @@ const EquipmentPage = {
   _fieldText(item, [key, , kind]) {
     const v = key === 'quantity' ? this._qty(item) : item[key];
     if (kind === 'check') return v ? 'Ja' : '';
+    if (kind === 'location') return this._load().LOCATIONS[this._load().locationOf(item)];
     if (kind === 'attribute') return App._characteristicLabels()[v] || '';
     return v === undefined || v === null ? '' : String(v);
   },
@@ -802,6 +878,7 @@ const EquipmentPage = {
     if (kind === 'check') return `<label class="eq-check"><input type="checkbox" name="${key}"${item[key] ? ' checked' : ''}>${label}</label>`;
     let input;
     if (kind === 'attribute')  input = this._attrSel('', v).replace('class=""', `name="${key}"`);
+    else if (kind === 'location') input = `<select name="${key}">${this._locationOptions(item)}</select>`;
     else if (kind === 'skill') input = this._skillSel('', v).replace('class=""', `name="${key}"`);
     else {
       const num = kind === 'number' ? 'type="number" inputmode="numeric" min="0"' : kind === 'decimal' ? 'type="number" inputmode="decimal" min="0" step="any"' : 'type="text"';
@@ -856,6 +933,12 @@ const EquipmentPage = {
     modal.addEventListener('click', e => { if (e.target === modal) cancel(); });
     modal.querySelector('.eq-form-cancel').addEventListener('click', cancel);
     if (isNew) form.elements.name.focus();
+    // „Aktiv“ und ein Ort abseits des Körpers schließen sich aus
+    const { location: place, equipped } = form.elements;
+    if (place && equipped) {
+      place.addEventListener('change', () => { if (place.value !== 'body') equipped.checked = false; });
+      equipped.addEventListener('change', () => { if (equipped.checked) place.value = 'body'; });
+    }
 
     FileSync.attachImageUpload({
       input:   modal.querySelector('.eq-file'),
@@ -926,7 +1009,8 @@ const EquipmentPage = {
       [e.name, e.description, typeof e.traits === 'string' ? e.traits : '', e.details?.description].join(' ').toLowerCase().includes(q));
     box.innerHTML = hits.length ? hits.map(e => {
       const type = this._typeOf(e);
-      const info = [e.damage, e.protection && `Schutz ${e.protection}`, type === 'misc' && `Menge ${this._qty(e)}`, e.equipped && 'Aktiv'].filter(Boolean).join(', ');
+      const info = [e.damage, e.protection && `Schutz ${e.protection}`, type === 'misc' && `Menge ${this._qty(e)}`, e.equipped && 'Aktiv',
+        this._load() && this._load().locationOf(e) !== 'body' && this._load().LOCATIONS[e.location]].filter(Boolean).join(', ');
       return `<button class="eq-hit" data-id="${this._esc(e.id)}"><b>${this._esc(e.name || '–')}</b><span>${this._CATEGORY[type]}${info ? `, ${this._esc(info)}` : ''}</span></button>`;
     }).join('') : '<p class="eq-empty">Nichts gefunden.</p>';
   },

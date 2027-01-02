@@ -241,6 +241,8 @@ const AttributesPage = {
     const { skill, attr, mod } = this._check;
     const parts = [[this._SHORT[attr], this._attr(character, attr).dm]];
     if (skill) parts.unshift(...TravellerSkills.dmParts(character, skill));
+    const load = Encumbrance.PHYSICAL.includes(attr) ? Encumbrance.dm(character) : 0;
+    if (load) parts.push(['Traglast', load]);
     if (mod) parts.push(['Modifikator', mod]);
     return parts;
   },
