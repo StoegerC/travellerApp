@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.77.1] – 2027-01-02
+
 ### Behoben
 - **Safari lädt die Seite wegen zu viel Speicher neu** – gemessen wuchs ein Tab mit einem 5,6 MB
   großen Charakter in 90 Sekunden auf 2,4 GB. Zwei Ursachen behoben:
