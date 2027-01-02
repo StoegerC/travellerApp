@@ -312,6 +312,55 @@ test('mergeCharacter: ausgelagerte Portraits werden nicht durch eingebettete ers
   assert.deepStrictEqual(SyncMerge.mergeCharacter(old, shorter).metadata, old.metadata);
 });
 
+// ── Werte ohne Zeitstempel: Abgleich gegen den letzten gemeinsamen Stand ──────
+const baseChar = () => ({
+  id: 'c', metadata: { name: 'A', age: 30 }, attributes: { strength: { current: 7 } }, radiationDose: 0,
+  systemData: { used: { h1: true } }, finances: { cashCredits: 300, transactions: [] },
+  ships: [{ id: 's', name: 'X', isCampaign: true, crewRoles: {} }],
+});
+const mergeB = (l, r, b = baseChar()) => SyncMerge.mergeCharacter(l, r, MGT2_SPEC, SyncMerge.fingerprint(b, MGT2_SPEC));
+
+test('mergeCharacter mit base: jede Seite behaelt ihre eigene Aenderung', () => {
+  const l = baseChar(), r = baseChar();
+  l.attributes.strength.current = 3; l.ships[0].isCampaign = false;
+  r.metadata.age = 31; r.radiationDose = 9; r.finances.cashCredits = 350; delete r.systemData.used.h1;
+  for (const m of [mergeB(l, r), mergeB(r, l)]) {
+    assert.equal(m.attributes.strength.current, 3);
+    assert.equal(m.ships[0].isCampaign, false);
+    assert.deepEqual([m.metadata.name, m.metadata.age, m.radiationDose, m.finances.cashCredits], ['A', 31, 9, 350]);
+    assert.equal('h1' in m.systemData.used, false);
+  }
+  assert.equal(SyncMerge.canonical(mergeB(l, r)), SyncMerge.canonical(mergeB(r, l)), 'beide Geraete gleich');
+  assert.equal(l.attributes.strength.current, 3, 'Eingabe unveraendert');
+});
+
+test('mergeCharacter mit base: beide aendern dasselbe Feld -> eigenes Geraet, danach Einigung', () => {
+  const l = baseChar(), r = baseChar();
+  l.radiationDose = 1; r.radiationDose = 2;
+  const first = mergeB(l, r);
+  assert.equal(first.radiationDose, 1);
+  assert.equal(mergeB(r, first, r).radiationDose, 1);
+});
+
+test('mergeCharacter mit base: gleicher Zeitstempel -> der geaenderte Eintrag gewinnt', () => {
+  const b = { id: 'c', equipment: [item('e', 1000, { n: 1 })] };
+  const changed = { id: 'c', equipment: [item('e', 1000, { n: 2 })] };
+  assert.equal(mergeB(b, changed, b).equipment[0].n, 2);
+  assert.equal(mergeB(changed, b, b).equipment[0].n, 2);
+});
+
+test('restamp: Rueckgaengig setzt sich gegen den neueren Serverstand durch', () => {
+  const old = { id: 'c', equipment: [item('a', 1000, { n: 1 }), item('k', 1000)], ships: [{ id: 's', cargo: [] }] };
+  const now = { id: 'c', equipment: [item('a', 2000, { n: 2 }), item('k', 1000), item('neu', 2000)], ships: [{ id: 's', cargo: [item('f', 2000)] }] };
+  const undone = JSON.parse(JSON.stringify(old));
+  SyncMerge.restamp(undone, now, MGT2_SPEC);
+  const m = SyncMerge.mergeCharacter(undone, now, MGT2_SPEC, SyncMerge.fingerprint(now, MGT2_SPEC));
+  assert.equal(m.equipment.find(e => e.id === 'a').n, 1);
+  assert.equal(m.equipment.find(e => e.id === 'neu')._deleted, true);
+  assert.equal(m.equipment.find(e => e.id === 'k').updatedAt, iso(1000), 'Unveraendertes bleibt');
+  assert.equal(m.ships[0].cargo[0]._deleted, true);
+});
+
 test('_mergeShip: gleichzeitige Buchungen zaehlen beide im Kassenstand', () => {
   const start = item('t0', 1000, { amount: 1000 });
   const a = { id: 's', finances: { cashCredits: 800, transactions: [start, item('t1', 2000, { amount: -200 })] } };
