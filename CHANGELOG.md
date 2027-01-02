@@ -7,6 +7,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [3.77.0] – 2027-01-02
+
 ### Neu
 - **Kauf und Verkauf mit Buchung** (Traveller) – Gegenstände haben ein Feld „Preis“. Beim Anlegen
   zieht „Kaufen für …“ den Betrag vom Guthaben ab, „Nur eintragen“ lässt es unberührt. In den
