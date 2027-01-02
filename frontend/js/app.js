@@ -471,6 +471,7 @@ const App = {
     // dieselbe Sperre wie bei der Meister-Fremdansicht (readOnly-Parameter).
     this._unknownSystem = !SystemRegistry.has(this.currentCharacter.system);
     this._readOnlyView = readOnly || this._unknownSystem;
+    this._loadSyncBase(id);
     this._updateUnknownSystemBanner();
     this.editMode = false;
     this._undoStack = [];
@@ -820,6 +821,7 @@ const App = {
     this._undoBytes -= snap.length;
     const before = this.currentCharacter;
     this.currentCharacter = Character.fromJSON(JSON.parse(snap));
+    this._adoptRestored(before, this.currentCharacter);
     window.currentCharacter = this.currentCharacter;
     this._keepCrewChanges(before, this.currentCharacter);
     Storage.saveCharacter(this.currentCharacter);
@@ -860,7 +862,9 @@ const App = {
         const version = await Storage.loadVersion(btn.dataset.vid);
         if (!version) return;
         this._takeSnapshot();
+        const before = this.currentCharacter;
         this.currentCharacter = Character.fromJSON(version.data);
+        this._adoptRestored(before, this.currentCharacter);
         window.currentCharacter = this.currentCharacter;
         Storage.saveCharacter(this.currentCharacter);
         this._updateHeaderName(); this._updateHeaderBanner(); DiceRoller.updateVisibility(); PdfExport.updateVisibility();
@@ -1135,15 +1139,42 @@ const App = {
     return target;
   },
 
+  // ── Zuletzt abgeglichener Stand (SyncMerge.fingerprint) ──────────────────
+  // Liegt je Gerät im localStorage, nicht im Charakter: „Rückgängig“ und
+  // Versionen dürfen ihn nicht mit zurückdrehen.
+  _SYNC_BASE_KEY: 'traveller_sync_base_',
+  _syncBase: null,
+
+  _loadSyncBase(id) {
+    try { this._syncBase = JSON.parse(localStorage.getItem(this._SYNC_BASE_KEY + id)) || null; }
+    catch { this._syncBase = null; }
+  },
+
+  _rememberSyncBase(json) {
+    this._syncBase = SyncMerge.fingerprint(json, this._system().mergeSpec);
+    try { localStorage.setItem(this._SYNC_BASE_KEY + json.id, JSON.stringify(this._syncBase)); }
+    catch { /* Speicher voll: gilt dann nur für diese Sitzung */ }
+  },
+
+  // Rückgängig/Version: Zeitstempel und Sync-Stand so setzen, dass der alte
+  // Stand als neue Änderung zählt
+  _adoptRestored(before, restored) {
+    SyncMerge.restamp(restored, before, this._system().mergeSpec);
+    restored._syncMeta = { ...before._syncMeta };
+  },
+
   async _pushToCloudOnce(retriesLeft = 3) {
     if (!this.currentCharacter || this.currentCharacter.syncMode !== 'cloud') return;
     if (this._readOnlyView) return; // Meister-Ansicht eines fremden Charakters - Server wuerde ohnehin 403 liefern
     this._setSyncState('syncing');
 
     const expected = this.currentCharacter._syncMeta?.updatedAt || null;
+    const sent = this.currentCharacter.toJSON();
     const r = await CloudSync.pushCharacter(this.currentCharacter, expected);
+    if (this.currentCharacter?.id !== sent.id) return; // inzwischen gewechselt
 
     if (r.ok) {
+      this._rememberSyncBase(sent);
       this.currentCharacter._syncMeta.updatedAt = r.updatedAt;
       Storage._suppressPush = true;
       Storage.saveCharacter(this.currentCharacter);
@@ -1155,7 +1186,8 @@ const App = {
     if (r.conflict && retriesLeft > 0) {
       // Jemand anderes hat zwischenzeitlich einen neueren Stand gespeichert –
       // lokal mergen (nicht blind überschreiben) und erneut versuchen.
-      const mergedJson = SyncMerge.mergeCharacter(this.currentCharacter.toJSON(), r.serverData, this._system().mergeSpec);
+      const mergedJson = SyncMerge.mergeCharacter(this.currentCharacter.toJSON(), r.serverData, this._system().mergeSpec, this._syncBase);
+      this._rememberSyncBase(r.serverData);
       this._replaceCurrentCharacterData(mergedJson);
       this.currentCharacter._syncMeta.updatedAt = r.serverUpdatedAt;
       window.currentCharacter = this.currentCharacter;
@@ -1215,8 +1247,12 @@ const App = {
       // Flush oben fehlgeschlagen ist), jetzt pushen statt faelschlich "ok"
       // zu melden — sonst zeigte der Header gruen, obwohl der Server die
       // Aenderungen nie bekommen hat.
-      if (this._pendingPush) await this._pushToCloud();
-      else this._setSyncState('ok');
+      // Ebenso Änderungen aus einer früheren Sitzung ohne Verbindung.
+      const mine = SyncMerge.fingerprint(this.currentCharacter.toJSON(), this._system().mergeSpec);
+      const unsent = this._syncBase && SyncMerge.canonical(mine) !== SyncMerge.canonical(this._syncBase);
+      if (this._pendingPush || unsent) { await this._pushToCloud(); return; }
+      if (!this._syncBase) this._rememberSyncBase(this.currentCharacter.toJSON());
+      this._setSyncState('ok');
       return;
     }
     if (r.ok) {
@@ -1230,7 +1266,12 @@ const App = {
       // Gemergt statt blind ersetzt: falls hier noch nicht gepushte lokale
       // Änderungen liegen (z.B. der Flush oben ist fehlgeschlagen), gehen sie
       // nicht verloren, sondern werden mit dem frischen Server-Stand vereint.
-      const mergedJson = SyncMerge.mergeCharacter(this.currentCharacter.toJSON(), r.data, this._system().mergeSpec);
+      const localJson = this.currentCharacter.toJSON();
+      const spec = this._system().mergeSpec;
+      // Erster Abgleich seit dem Update: ohne eigene offene Änderung gilt der Server
+      const base = this._syncBase || (this._pendingPush ? null : SyncMerge.fingerprint(localJson, spec));
+      const mergedJson = SyncMerge.mergeCharacter(localJson, r.data, spec, base);
+      this._rememberSyncBase(r.data);
       const cloudChar = Character.fromJSON(mergedJson);
       cloudChar._syncMeta.updatedAt = r.updatedAt;
       this.currentCharacter = cloudChar;
@@ -1247,7 +1288,7 @@ const App = {
       // fehlgeschlagenem Push), bis zufällig der nächste Edit passiert.
       // _syncMeta wird für den Vergleich ausgeblendet: lokal und Server
       // tragen dort naturgemäß verschiedene Zeitstempel.
-      const stripMeta = j => JSON.stringify({ ...j, _syncMeta: undefined });
+      const stripMeta = j => SyncMerge.canonical({ ...j, _syncMeta: undefined, syncMode: undefined });
       if (stripMeta(mergedJson) !== stripMeta(r.data)) {
         await this._pushToCloud();
         return;

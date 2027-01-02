@@ -152,6 +152,7 @@ const Storage = {
     this._cache = this._cache.filter(c => c.id !== id);
     this._deleteFromDB(id).catch(e => console.error('IndexedDB Löschfehler:', e));
     this.deleteVersionsForChar(id);
+    localStorage.removeItem(`traveller_sync_base_${id}`);
   },
 
   // Entfernt beim Abmelden alle Cloud-synchronisierten Charaktere (+ deren

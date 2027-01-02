@@ -7,6 +7,17 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 ## [Unreleased]
 
+### Behoben
+- **Abgleich zwischen zwei Geräten** – Werte ohne eigenen Zeitstempel (Attribute, Alter, Strahlung,
+  Helden XP, Hintergrund, Kampfzustand, …) kamen am anderen Gerät nie an, und beide überschrieben
+  den Server abwechselnd bei jedem Abgleich. Jedes Gerät merkt sich jetzt den zuletzt abgeglichenen
+  Stand und übernimmt fremde Änderungen an allem, was es selbst nicht geändert hat. Ändern zwei
+  Geräte gleichzeitig denselben Wert, einigen sie sich auf einen davon.
+- **Rückgängig bei Cloud-Charakteren** – geänderte oder neu angelegte Einträge kamen nach wenigen
+  Sekunden vom Server zurück. Rückgängig und das Wiederherstellen einer Version gelten jetzt als
+  neue Änderung und setzen sich auf allen Geräten durch.
+- Änderungen ohne Verbindung werden auch dann hochgeladen, wenn die App dazwischen geschlossen war.
+
 ---
 
 ## [3.77.1] – 2027-01-02
